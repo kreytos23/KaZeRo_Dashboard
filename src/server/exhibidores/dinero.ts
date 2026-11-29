@@ -17,7 +17,7 @@ import {
   bloquearPiezasPorCodigo,
   validarCodigos,
 } from '@/server/pedidos/comun';
-import { crearPedidoEnTx, validarFecha } from '@/server/pedidos/servicio';
+import { crearPedidoEnTx, validarFecha, validarNotas } from '@/server/pedidos/servicio';
 import { METODOS_PAGO, registrarPagoEnTx, type MetodoPago } from '@/server/pagos/servicio';
 
 // Plan 4a: la venta del exhibidor en un paso (E-1, E-3, E-4) y el dinero que el exhibidor entrega (E-5, E-6).
@@ -42,6 +42,8 @@ export interface DatosVentaExhibidor {
   fecha?: string;
   cobradoCentavos: number;
   metodo: MetodoPago;
+  /** Notas de la nota KZR: misma regla que «Nuevo pedido» (`validarNotas`). */
+  notas?: string;
 }
 
 /**
@@ -61,6 +63,7 @@ export async function registrarVentaExhibidor(
       throw new ErrorNegocio('metodo_invalido', 'Elige un método de cobro válido.', 'metodo');
     const fecha = d.fecha?.trim() || undefined;
     if (fecha) validarFecha(fecha);
+    const notas = validarNotas(d.notas);
     const payload = {
       exhibidorId: d.exhibidorId,
       codigos,
@@ -68,6 +71,8 @@ export async function registrarVentaExhibidor(
       fecha: fecha ?? null,
       cobradoCentavos: d.cobradoCentavos,
       metodo: d.metodo,
+      // Solo con notas: una venta sin notas conserva el payload de antes (reintentos de una llave vieja).
+      ...(notas ? { notas } : {}),
     };
     return db.transaction((tx) =>
       conIdempotencia(
@@ -99,6 +104,7 @@ export async function registrarVentaExhibidor(
             codigos,
             cuentaTarjeta: clienteId !== mostrador,
             descuentoManualCentavos: 0,
+            notas,
           });
           let estado = p.estado;
           if (d.cobradoCentavos > 0) {

@@ -145,6 +145,7 @@ function CamposVenta({ hoy }: { hoy: string }) {
         </p>
       )}
       <CamposMetodoFecha hoy={hoy} alCambiarFecha={setFecha} />
+      <AreaTexto etiqueta="Notas" name="notas" rows={2} maxLength={500} />
     </>
   );
 }

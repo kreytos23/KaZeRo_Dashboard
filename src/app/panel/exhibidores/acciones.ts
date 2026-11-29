@@ -152,6 +152,7 @@ export async function accionRegistrarVenta(_: EstadoAccion, fd: FormData): Promi
         fecha: texto(fd, 'fecha').slice(0, 20),
         cobradoCentavos: centavosDe(fd, 'cobrado', { vacioEsCero: true }),
         metodo: texto(fd, 'metodo') as MetodoPago, // el servicio valida contra METODOS_PAGO
+        notas: texto(fd, 'notas').slice(0, 1000), // mismo recorte que «Nuevo pedido»; el servicio valida
       }),
     );
     revalidarDinero(exhibidorId, r.folio);
