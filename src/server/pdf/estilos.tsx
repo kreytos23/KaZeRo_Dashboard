@@ -17,6 +17,8 @@ export const estilos = StyleSheet.create({
   filaCab: { borderBottomWidth: 1, borderBottomColor: '#222', fontFamily: 'Helvetica-Bold' },
   negrita: { fontFamily: 'Helvetica-Bold' },
   atraso: { fontFamily: 'Helvetica-Bold', color: COLOR_ATRASO },
+  // Lo cobrado en el mes por método, bajo la fila de totales del asociado (Comisiones).
+  cobrado: { marginTop: 4 },
   subtotal: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4, fontFamily: 'Helvetica-Bold' },
   total: {
     flexDirection: 'row',

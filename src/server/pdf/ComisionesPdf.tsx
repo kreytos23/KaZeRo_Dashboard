@@ -1,5 +1,6 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer';
-import { ETIQUETA_METODO } from '@/app/panel/pedidos/etiquetas';
+import { ETIQUETA_METODO, textoCobrado } from '@/app/panel/pedidos/etiquetas';
+import { COBRADO_VACIO, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import { formatoMXN, porcentajeLegible } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
@@ -22,7 +23,16 @@ export function textoCierre(cerradoAt: string | null): string {
   return `Mes cerrado${cerradoAt ? ` el ${fechaCorta(hoyMX(new Date(cerradoAt)))}` : ''}`;
 }
 
-export function ComisionesPdf({ r, logo }: { r: ReporteComisiones; logo: Buffer }) {
+export function ComisionesPdf({
+  r,
+  cobrado,
+  logo,
+}: {
+  r: ReporteComisiones;
+  /** Lo cobrado en el mes por método, por asociado (vista adicional, no cambia la comisión). */
+  cobrado: ReadonlyMap<string, CobradoPorMetodo>;
+  logo: Buffer;
+}) {
   return (
     <Document title={`Comisiones — ${r.nombre}`} author="KaZeRo">
       <Page size="LETTER" style={estilos.pagina}>
@@ -57,6 +67,9 @@ export function ComisionesPdf({ r, logo }: { r: ReporteComisiones; logo: Buffer 
                 formatoMXN(v.comisionCentavos),
               ]}
             />
+            <Text style={estilos.cobrado}>
+              Cobrado en el mes: {textoCobrado(cobrado.get(v.vendedorId) ?? COBRADO_VACIO)}
+            </Text>
             {v.pedidosDetalle.length > 0 && (
               <View style={{ marginTop: 6 }}>
                 <Fila

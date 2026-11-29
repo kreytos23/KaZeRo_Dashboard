@@ -305,17 +305,19 @@ export async function sembrarPedidoConExhibidor(
 }
 
 /**
- * Pedido de una pieza de $149 con fecha propia y abonos fechados (transferencia de la clienta). Con los abonos
- * que sumen $149 el pedido queda liquidado en la fecha del último; con menos, abierto con saldo.
+ * Pedido de una pieza de $149 (o `precioCentavos`) con fecha propia y abonos fechados de la clienta (por omisión
+ * en transferencia). Con los abonos que sumen el precio el pedido queda liquidado en la fecha del último; con
+ * menos, abierto con saldo.
  */
 export async function sembrarPedidoConAbonos(
   clienteId: string,
   vendedorId: string,
   codigo: string,
   fecha: string,
-  abonos: { fecha: string; centavos: number }[],
+  abonos: { fecha: string; centavos: number; metodo?: 'efectivo' | 'transferencia' | 'otro' }[],
+  precioCentavos = 14900,
 ): Promise<{ id: string; folio: number }> {
-  await sembrarPiezas([codigo], 14900);
+  await sembrarPiezas([codigo], precioCentavos);
   const { id, folio } = await pedidoDe(clienteId, vendedorId, [codigo], fecha);
   const s = await servicios();
   const { adminId } = datosAdmin();
@@ -327,7 +329,7 @@ export async function sembrarPedidoConAbonos(
         pedidoId: id,
         fecha: a.fecha,
         montoCentavos: a.centavos,
-        metodo: 'transferencia',
+        metodo: a.metodo ?? 'transferencia',
         pagador: 'cliente',
       }),
     );

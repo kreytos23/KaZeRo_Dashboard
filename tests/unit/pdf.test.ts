@@ -131,6 +131,10 @@ describe('PDF', () => {
       ],
     };
     expect(cabecera(await pdfComisiones(r))).toBe('%PDF-');
+    const cobrado = new Map([
+      ['v1', { efectivoCentavos: 50000, transferenciaCentavos: 2550, otrosCentavos: 0 }],
+    ]);
+    expect(cabecera(await pdfComisiones(r, cobrado))).toBe('%PDF-');
     expect(cabecera(await pdfComisiones({ ...r, cerrado: false, vendedoras: [] }))).toBe('%PDF-');
   });
 });

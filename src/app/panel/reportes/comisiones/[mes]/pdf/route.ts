@@ -1,9 +1,10 @@
 import { conDbLectura } from '@/db/client';
-import { mesDeUrl } from '@/domain/comisiones';
+import { finDeMes, mesDeUrl } from '@/domain/comisiones';
 import { uuidOpcional } from '@/server/acciones';
 import { sesionDeApi } from '@/server/auth/sesion-actual';
 import { reporteComisiones } from '@/server/comisiones/lecturas';
 import { ErrorNegocio } from '@/server/errores';
+import { cobradoPorAsociadoEnPeriodo } from '@/server/reportes/cobrado-metodo';
 import { pdfComisiones } from '@/server/pdf/generar';
 import { nombreArchivoComisiones } from '@/server/pdf/nombres';
 import { respuestaPdf } from '@/server/pdf/respuesta';
@@ -20,9 +21,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ mes: str
   if (!mes) return Response.json({ error: 'mes_invalido' }, { status: 400, headers: SIN_CACHE });
   const vendedorId = uuidOpcional(new URL(req.url).searchParams.get('vendedor')); // inválido → sin filtro
   try {
-    const r = await conDbLectura((db) => reporteComisiones(db, mes, { vendedorId: vendedorId ?? undefined }));
+    const filtro = vendedorId ?? undefined;
+    const [r, cobrado] = await conDbLectura((db) =>
+      Promise.all([
+        reporteComisiones(db, mes, { vendedorId: filtro }),
+        cobradoPorAsociadoEnPeriodo(db, { desde: mes, hasta: finDeMes(mes), vendedorId: filtro }),
+      ]),
+    );
     const nombre = vendedorId ? (r.vendedoras[0]?.vendedorNombre ?? null) : null;
-    const bytes = await pdfComisiones(r);
+    const bytes = await pdfComisiones(r, cobrado);
     return respuestaPdf(bytes, nombreArchivoComisiones(mesUrl, nombre));
   } catch (e) {
     if (e instanceof ErrorNegocio && e.codigo === 'no_encontrado')

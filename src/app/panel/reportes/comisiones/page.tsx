@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { conDbLectura } from '@/db/client';
-import { mesDeUrl, nombreMes } from '@/domain/comisiones';
+import { COBRADO_VACIO } from '@/domain/cobrado-metodo';
+import { finDeMes, mesDeUrl, nombreMes } from '@/domain/comisiones';
 import { formatoMXN, porcentajeLegible } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
@@ -14,8 +15,9 @@ import { uuidOpcional } from '@/server/acciones';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { mesesComisiones, reporteComisiones } from '@/server/comisiones/lecturas';
 import { ErrorNegocio } from '@/server/errores';
+import { cobradoPorAsociadoEnPeriodo } from '@/server/reportes/cobrado-metodo';
 import { listarVendedores } from '@/server/vendedores/servicio';
-import { ETIQUETA_METODO } from '../../pedidos/etiquetas';
+import { ETIQUETA_METODO, textoCobrado } from '../../pedidos/etiquetas';
 import { SelectorVendedora } from '../SelectorVendedora';
 import { FormCerrarMes, FormRegistrarPagoComision, PagoRegistrado } from './FormsComisiones';
 
@@ -38,14 +40,20 @@ export default async function Comisiones({
   const vendedorId = uuidOpcional(typeof sp.vendedor === 'string' ? sp.vendedor : null) ?? '';
   const hoy = hoyMX();
   // El reporte completo (no filtrado): el cierre y su confirmación siempre hablan de todo el mes.
-  const { meses, vendedores, mes, r } = await conDbLectura(async (db) => {
+  const { meses, vendedores, mes, r, cobrado } = await conDbLectura(async (db) => {
     const meses = await mesesComisiones(db, hoy);
     const mes = mesDeUrl(typeof sp.mes === 'string' ? sp.mes : null) ?? meses.abierto;
-    const [vendedores, r] = await Promise.all([
+    // Vista adicional: lo cobrado en el mes por método (no toca la comisión).
+    const [vendedores, r, cobrado] = await Promise.all([
       listarVendedores(db),
       reporteComisiones(db, mes, { hoy, abierto: meses.abierto }),
+      cobradoPorAsociadoEnPeriodo(db, {
+        desde: mes,
+        hasta: finDeMes(mes),
+        vendedorId: vendedorId || undefined,
+      }),
     ]);
-    return { meses, vendedores, mes, r };
+    return { meses, vendedores, mes, r, cobrado };
   }).catch((e: unknown) => {
     if (e instanceof ErrorNegocio && e.codigo === 'no_encontrado') notFound();
     throw e;
@@ -137,6 +145,10 @@ export default async function Comisiones({
                 </span>
               </summary>
               <div className="flex flex-col gap-4 border-t border-borde px-4 py-3">
+                <p className="text-dato tabular-nums">
+                  <span className="font-medium">Cobrado en el mes:</span>{' '}
+                  {textoCobrado(cobrado.get(x.vendedorId) ?? COBRADO_VACIO)}
+                </p>
                 {r.cerrado && r.corteId && x.estadoPago === 'pendiente' && (
                   <FormRegistrarPagoComision
                     mes={mes}
