@@ -128,5 +128,5 @@ test('exhibidor: la venta guarda sus notas y se ven en la ficha de la nota', asy
 
   const ventas = page.getByRole('region', { name: 'Ventas (1)', exact: true });
   await ventas.getByRole('link', { name: /^KZR-\d+$/ }).click();
-  await expect(page.locator('dt:has-text("Notas") + dd')).toHaveText(notas);
+  await expect(page.locator('dt:has-text("Notas") + dd > p')).toHaveText(notas);
 });
