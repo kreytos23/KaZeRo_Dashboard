@@ -124,9 +124,9 @@ test('exhibidor: la venta guarda sus notas y se ven en la ficha de la nota', asy
   await expect(venta.getByText('Total de la nota: $100.00')).toBeVisible();
   await venta.getByLabel('Notas', { exact: true }).fill(notas);
   await venta.getByRole('button', { name: 'Registrar venta' }).click();
-  await expect(estadoCon(page, /^Venta .* registrada y liquidada\.$/)).toBeVisible();
-
+  // Al venderse la única pieza, el formulario de venta desaparece y con él su aviso: se comprueba en la lista.
   const ventas = page.getByRole('region', { name: 'Ventas (1)', exact: true });
+  await expect(ventas.getByText('Liquidado')).toBeVisible();
   await ventas.getByRole('link', { name: /^KZR-\d+$/ }).click();
   await expect(page.locator('dt:has-text("Notas") + dd > p')).toHaveText(notas);
 });

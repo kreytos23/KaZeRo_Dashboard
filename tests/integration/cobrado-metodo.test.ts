@@ -177,8 +177,9 @@ describe('cobrado por método', () => {
 
   it('un pago en efectivo aplicado a una nota que luego se cancela ya no cuenta para el asociado', async () => {
     const a = await nota('CM19', perlaId);
-    await pagar(a.id, 10000, 'efectivo', '2026-01-11');
-    expect((await cobrado()).get(perlaId)?.efectivoCentavos).toBe(10000);
+    // Abono parcial: una nota liquidada ya no se puede cancelar.
+    await pagar(a.id, 6000, 'efectivo', '2026-01-11');
+    expect((await cobrado()).get(perlaId)?.efectivoCentavos).toBe(6000);
     // Cancelar anula la aplicación (el dinero pasa a saldo a favor de la clienta): ya no es cobrado del asociado.
     const { version } = await app(
       async (db) => (await db.select().from(vPedido).where(eq(vPedido.id, a.id)))[0]!,
@@ -190,7 +191,7 @@ describe('cobrado por método', () => {
     // El pago sigue siendo dinero que entró: Cobros (M-2) lo cuenta.
     expect(
       (await app((db) => resumenDePeriodo(db, { desde: DESDE, hasta: HASTA, hoy }))).cobrosCentavos,
-    ).toBe(10000);
+    ).toBe(6000);
   });
 
   it('respeta el filtro de asociado', async () => {

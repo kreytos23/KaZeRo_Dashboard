@@ -29,7 +29,7 @@ test('Comisiones muestra lo cobrado en el mes por método en la tarjeta del asoc
   const vendedorId = await sembrarVendedora(asociado);
   const clienta = await sembrarCliente(`Clienta Cobro ${m}`);
   // $149 liquidados en el mes: $100 en efectivo y $49 por transferencia.
-  await sembrarPedidoConAbonos(clienta, vendedorId, `CB${m}01`, dia, [
+  await sembrarPedidoConAbonos(clienta, vendedorId, `CQ${m}01`, dia, [
     { fecha: dia, centavos: 10000, metodo: 'efectivo' },
     { fecha: dia, centavos: 4900, metodo: 'transferencia' },
   ]);
@@ -37,7 +37,7 @@ test('Comisiones muestra lo cobrado en el mes por método en la tarjeta del asoc
   // Otro asociado que cobró en el mes pero con la nota todavía abierta: sin comisión.
   const otro = `Asociado Solo Cobro ${m}`;
   const otroId = await sembrarVendedora(otro);
-  await sembrarPedidoConAbonos(clienta, otroId, `CB${m}02`, dia, [
+  await sembrarPedidoConAbonos(clienta, otroId, `CQ${m}02`, dia, [
     { fecha: dia, centavos: 5000, metodo: 'efectivo' },
   ]);
 
