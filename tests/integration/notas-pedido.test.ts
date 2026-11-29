@@ -93,6 +93,22 @@ describe('actualizarNotasPedido', () => {
     });
   });
 
+  it('en una nota abierta cambia las notas; el estado, el saldo y el total no cambian y la versión sube', async () => {
+    const p = await nota('NP04');
+    const antes = await ficha(p.id);
+    expect(antes.estado).toBe('abierto');
+    await notas(p.id, antes.version, 'Prefiere envoltura sencilla');
+    const despues = await ficha(p.id);
+    expect(despues).toMatchObject({
+      estado: 'abierto',
+      notas: 'Prefiere envoltura sencilla',
+      total: antes.total,
+      saldo: antes.saldo,
+      pagado: antes.pagado,
+      version: antes.version + 1,
+    });
+  });
+
   it('en una nota cancelada también; el estado y los montos no cambian', async () => {
     const p = await nota('NP02');
     const v = (await ficha(p.id)).version;

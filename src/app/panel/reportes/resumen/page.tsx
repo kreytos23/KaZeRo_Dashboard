@@ -48,18 +48,16 @@ function CobrosPorMetodo({ c }: { c: CobradoPorMetodo }) {
     ['Otros', c.otrosCentavos],
   ] as const;
   return (
-    <dl
-      role="group"
-      aria-label="Cobros por método"
-      className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 border-t border-borde pt-2 text-meta tabular-nums"
-    >
-      {filas.map(([etiqueta, centavos]) => (
-        <Fragment key={etiqueta}>
-          <dt className="text-tinta-suave">{etiqueta}</dt>
-          <dd className="text-right">{formatoMXN(centavos)}</dd>
-        </Fragment>
-      ))}
-    </dl>
+    <div role="group" aria-label="Cobros por método">
+      <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 border-t border-borde pt-2 text-meta tabular-nums">
+        {filas.map(([etiqueta, centavos]) => (
+          <Fragment key={etiqueta}>
+            <dt className="text-tinta-suave">{etiqueta}</dt>
+            <dd className="text-right">{formatoMXN(centavos)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </div>
   );
 }
 

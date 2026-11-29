@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conDbUrl } from '@/db/pool';
+import { vPedido } from '@/db/schema';
 import { asociadosSinComision } from '@/domain/cobrado-metodo';
 import { hoyMX } from '@/domain/fechas';
 import { crearCliente } from '@/server/clientes/servicio';
 import { anularPago } from '@/server/pagos/anular';
 import { registrarPagoAgrupado, type DatosPagoAgrupado } from '@/server/pagos/agrupado';
 import { registrarPagoDePedido, type DatosPagoPedido } from '@/server/pagos/servicio';
-import { crearPedido } from '@/server/pedidos/servicio';
+import { cancelarPedido, crearPedido } from '@/server/pedidos/servicio';
 import { altaPieza } from '@/server/piezas/servicio';
 import { reporteComisiones } from '@/server/comisiones/lecturas';
 import { cobradoConNombreEnPeriodo, cobradoPorAsociadoEnPeriodo } from '@/server/reportes/cobrado-metodo';
@@ -172,6 +173,24 @@ describe('cobrado por método', () => {
       cobradoPorAsociadoEnPeriodo(db, { desde: '2026-02-01', hasta: '2026-02-28' }),
     );
     expect(feb.get(rosaId)).toEqual({ efectivoCentavos: 0, transferenciaCentavos: 4000, otrosCentavos: 0 });
+  });
+
+  it('un pago en efectivo aplicado a una nota que luego se cancela ya no cuenta para el asociado', async () => {
+    const a = await nota('CM19', perlaId);
+    await pagar(a.id, 10000, 'efectivo', '2026-01-11');
+    expect((await cobrado()).get(perlaId)?.efectivoCentavos).toBe(10000);
+    // Cancelar anula la aplicación (el dinero pasa a saldo a favor de la clienta): ya no es cobrado del asociado.
+    const { version } = await app(
+      async (db) => (await db.select().from(vPedido).where(eq(vPedido.id, a.id)))[0]!,
+    );
+    await app((db) =>
+      cancelarPedido(db, { key: randomUUID(), adminId, pedidoId: a.id, version, motivo: 'Se arrepintió' }),
+    );
+    expect((await cobrado()).has(perlaId)).toBe(false);
+    // El pago sigue siendo dinero que entró: Cobros (M-2) lo cuenta.
+    expect(
+      (await app((db) => resumenDePeriodo(db, { desde: DESDE, hasta: HASTA, hoy }))).cobrosCentavos,
+    ).toBe(10000);
   });
 
   it('respeta el filtro de asociado', async () => {

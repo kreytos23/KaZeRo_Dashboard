@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { hoyMX } from '../../src/domain/fechas';
+import { formatoFolio } from '../../src/domain/pedidos';
 import {
   irA,
   marcaDe,
@@ -27,7 +28,9 @@ test('en un pedido liquidado, «Editar notas» guarda el texto nuevo sin tocar e
   ]);
 
   await irA(page, `/panel/pedidos/${folio}`);
-  await expect(page.getByText('Liquidado', { exact: true }).first()).toBeVisible();
+  // El estado de la ficha vive junto al h1 con el folio; «Liquidado» también sale en otras partes de la página.
+  const encabezado = page.locator('div:has(> h1)', { hasText: formatoFolio(folio) });
+  await expect(encabezado.getByText('Liquidado', { exact: true })).toBeVisible();
   const notas = page.locator('dt:has-text("Notas") + dd');
   await notas.getByText('Editar notas', { exact: true }).click();
   const form = page.getByRole('form', { name: 'Editar notas' });
@@ -36,6 +39,6 @@ test('en un pedido liquidado, «Editar notas» guarda el texto nuevo sin tocar e
   await form.getByRole('button', { name: 'Guardar notas' }).click();
   await expect(estadoCon(page, 'Notas guardadas.')).toBeVisible();
   await expect(notas.locator('> p')).toHaveText(texto);
-  await expect(page.getByText('Liquidado', { exact: true }).first()).toBeVisible();
+  await expect(encabezado.getByText('Liquidado', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Historial de cambios' })).toContainText(texto);
 });
