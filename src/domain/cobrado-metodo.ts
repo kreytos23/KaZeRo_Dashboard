@@ -49,3 +49,33 @@ export function cobradoPorAsociado(
 
 export const totalCobrado = (c: CobradoPorMetodo) =>
   c.efectivoCentavos + c.transferenciaCentavos + c.otrosCentavos;
+
+/** Lo cobrado de un asociado, con su nombre (para listarlo aunque no tenga comisión). */
+export interface AsociadoCobro {
+  vendedorId: string;
+  vendedorNombre: string;
+  cobrado: CobradoPorMetodo;
+}
+
+/** Filas por asociado y método → una entrada por asociado, en orden alfabético. */
+export function cobradoConNombre(
+  filas: readonly (FilaMetodo & { vendedorId: string; vendedorNombre: string })[],
+): AsociadoCobro[] {
+  const porAsociado = cobradoPorAsociado(filas);
+  const nombres = new Map(filas.map((f) => [f.vendedorId, f.vendedorNombre]));
+  return [...porAsociado]
+    .map(([vendedorId, cobrado]) => ({ vendedorId, vendedorNombre: nombres.get(vendedorId)!, cobrado }))
+    .sort((a, b) => a.vendedorNombre.localeCompare(b.vendedorNombre, 'es'));
+}
+
+/**
+ * Los que cobraron en el periodo pero no tienen pedidos comisionables (no salen entre las tarjetas de comisión):
+ * Kazero quiere saber cuánto efectivo trae cada asociado. Un asociado con todo en cero no se lista.
+ */
+export function asociadosSinComision(
+  lista: readonly AsociadoCobro[],
+  conComision: Iterable<string>,
+): AsociadoCobro[] {
+  const ids = new Set(conComision);
+  return lista.filter((a) => !ids.has(a.vendedorId) && totalCobrado(a.cobrado) > 0);
+}

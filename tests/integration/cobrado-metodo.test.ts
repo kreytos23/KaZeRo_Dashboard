@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conDbUrl } from '@/db/pool';
+import { asociadosSinComision } from '@/domain/cobrado-metodo';
 import { hoyMX } from '@/domain/fechas';
 import { crearCliente } from '@/server/clientes/servicio';
 import { anularPago } from '@/server/pagos/anular';
@@ -9,7 +10,8 @@ import { registrarPagoAgrupado, type DatosPagoAgrupado } from '@/server/pagos/ag
 import { registrarPagoDePedido, type DatosPagoPedido } from '@/server/pagos/servicio';
 import { crearPedido } from '@/server/pedidos/servicio';
 import { altaPieza } from '@/server/piezas/servicio';
-import { cobradoPorAsociadoEnPeriodo } from '@/server/reportes/cobrado-metodo';
+import { reporteComisiones } from '@/server/comisiones/lecturas';
+import { cobradoConNombreEnPeriodo, cobradoPorAsociadoEnPeriodo } from '@/server/reportes/cobrado-metodo';
 import { resumenDePeriodo } from '@/server/reportes/resumen';
 import { crearVendedor } from '@/server/vendedores/servicio';
 import { reiniciarConAdmin, urlApp } from './utilidades';
@@ -180,6 +182,40 @@ describe('cobrado por método', () => {
     const m = await cobrado(rosaId);
     expect([...m.keys()]).toEqual([rosaId]);
     expect(m.get(rosaId)!.efectivoCentavos).toBe(2000);
+  });
+});
+
+describe('Comisiones: asociados que cobraron sin pedidos comisionables', () => {
+  it('aparecen aparte con su cobrado por método y sin tocar la comisión; respetan el filtro', async () => {
+    // Perla liquida su nota en enero: tiene comisión. Rosa solo abona (su nota sigue abierta): no la tiene.
+    const a = await nota('CM20', perlaId);
+    const b = await nota('CM21', rosaId);
+    await pagar(a.id, 10000, 'efectivo', '2026-01-11');
+    await pagar(b.id, 3000, 'efectivo', '2026-01-12');
+    await pagar(b.id, 2000, 'transferencia', '2026-01-13');
+    const rep = await app((db) => reporteComisiones(db, DESDE, { hoy }));
+    expect(rep.vendedoras.map((v) => v.vendedorId)).toEqual([perlaId]);
+    expect(rep.vendedoras[0]!.comisionCentavos).toBe(1000);
+    const lista = await app((db) => cobradoConNombreEnPeriodo(db, { desde: DESDE, hasta: HASTA }));
+    const ids = rep.vendedoras.map((v) => v.vendedorId);
+    expect(asociadosSinComision(lista, ids)).toEqual([
+      {
+        vendedorId: rosaId,
+        vendedorNombre: 'Rosa Ejemplo',
+        cobrado: { efectivoCentavos: 3000, transferenciaCentavos: 2000, otrosCentavos: 0 },
+      },
+    ]);
+    // Filtro de asociado: con Perla no sale Rosa; con Rosa, solo ella.
+    const soloPerla = await app((db) =>
+      cobradoConNombreEnPeriodo(db, { desde: DESDE, hasta: HASTA, vendedorId: perlaId }),
+    );
+    expect(asociadosSinComision(soloPerla, ids)).toEqual([]);
+    const soloRosa = await app((db) =>
+      cobradoConNombreEnPeriodo(db, { desde: DESDE, hasta: HASTA, vendedorId: rosaId }),
+    );
+    expect(asociadosSinComision(soloRosa, ids).map((x) => x.vendedorId)).toEqual([rosaId]);
+    // La comisión no cambia por mostrarla.
+    expect((await app((db) => reporteComisiones(db, DESDE, { hoy }))).totalCentavos).toBe(rep.totalCentavos);
   });
 });
 

@@ -1,6 +1,6 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer';
 import { ETIQUETA_METODO, textoCobrado } from '@/app/panel/pedidos/etiquetas';
-import { COBRADO_VACIO, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
+import { COBRADO_VACIO, type AsociadoCobro, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import { formatoMXN, porcentajeLegible } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
@@ -16,6 +16,8 @@ const estadoPago = (v: VendedoraComision) =>
 const A_RESUMEN = [34, 8, 12, 23, 23];
 const L_RESUMEN: ('l' | 'r')[] = ['l', 'r', 'r', 'r', 'r'];
 const A_DETALLE = [12, 32, 20, 18, 18];
+const A_COBRO = [34, 22, 22, 22];
+const L_COBRO: ('l' | 'r')[] = ['l', 'r', 'r', 'r'];
 const L_DETALLE: ('l' | 'r')[] = ['l', 'l', 'l', 'r', 'r'];
 
 /** «Mes cerrado el 1 dic 2026»: el instante de cierre (UTC) se muestra en el día de México. */
@@ -26,11 +28,14 @@ export function textoCierre(cerradoAt: string | null): string {
 export function ComisionesPdf({
   r,
   cobrado,
+  soloCobro = [],
   logo,
 }: {
   r: ReporteComisiones;
   /** Lo cobrado en el mes por método, por asociado (vista adicional, no cambia la comisión). */
   cobrado: ReadonlyMap<string, CobradoPorMetodo>;
+  /** Cobraron en el mes sin pedidos comisionables: van aparte, sin comisión. */
+  soloCobro?: readonly AsociadoCobro[];
   logo: Buffer;
 }) {
   return (
@@ -96,6 +101,33 @@ export function ComisionesPdf({
             )}
           </View>
         ))}
+        {soloCobro.length > 0 && (
+          <View style={estilos.grupo}>
+            <Text style={estilos.grupoTitulo} minPresenceAhead={60}>
+              Cobraron sin pedidos comisionables
+            </Text>
+            <Fila
+              estilo={estilos.filaCab}
+              anchos={A_COBRO}
+              alinear={L_COBRO}
+              celdas={['Asociado', ETIQUETA_METODO.efectivo, ETIQUETA_METODO.transferencia, 'Otros']}
+            />
+            {soloCobro.map((a) => (
+              <Fila
+                key={a.vendedorId}
+                anchos={A_COBRO}
+                alinear={L_COBRO}
+                celdas={[
+                  a.vendedorNombre,
+                  formatoMXN(a.cobrado.efectivoCentavos),
+                  formatoMXN(a.cobrado.transferenciaCentavos),
+                  formatoMXN(a.cobrado.otrosCentavos),
+                ]}
+              />
+            ))}
+            <Text style={estilos.cobrado}>Sin comisión: no tienen pedidos comisionables en el mes.</Text>
+          </View>
+        )}
         <View style={estilos.total}>
           <Text>
             Total ({r.numPedidos} pedidos): {formatoMXN(r.totalCentavos)}

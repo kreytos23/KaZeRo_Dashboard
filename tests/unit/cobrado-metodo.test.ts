@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { textoCobrado } from '@/app/panel/pedidos/etiquetas';
-import { agruparPorMetodo, cobradoPorAsociado, COBRADO_VACIO, totalCobrado } from '@/domain/cobrado-metodo';
+import {
+  agruparPorMetodo,
+  asociadosSinComision,
+  cobradoConNombre,
+  cobradoPorAsociado,
+  COBRADO_VACIO,
+  totalCobrado,
+} from '@/domain/cobrado-metodo';
 
 describe('agruparPorMetodo', () => {
   it('sin filas, todo en cero', () => {
@@ -65,5 +72,35 @@ describe('textoCobrado', () => {
         { sinOtros: true },
       ),
     ).toBe('Efectivo $1.00 · Transferencia $0.00');
+  });
+});
+
+describe('asociados que cobraron sin comisión', () => {
+  const lista = cobradoConNombre([
+    { vendedorId: 'v2', vendedorNombre: 'Úrsula Ejemplo', metodo: 'efectivo', centavos: 500 },
+    { vendedorId: 'v1', vendedorNombre: 'Ana Ejemplo', metodo: 'transferencia', centavos: 300 },
+    { vendedorId: 'v2', vendedorNombre: 'Úrsula Ejemplo', metodo: 'otro', centavos: 100 },
+    { vendedorId: 'v3', vendedorNombre: 'Berta Ejemplo', metodo: 'saldo_favor', centavos: 900 },
+  ]);
+
+  it('una entrada por asociado, en orden alfabético y sin saldo a favor', () => {
+    expect(lista).toEqual([
+      {
+        vendedorId: 'v1',
+        vendedorNombre: 'Ana Ejemplo',
+        cobrado: { efectivoCentavos: 0, transferenciaCentavos: 300, otrosCentavos: 0 },
+      },
+      {
+        vendedorId: 'v2',
+        vendedorNombre: 'Úrsula Ejemplo',
+        cobrado: { efectivoCentavos: 500, transferenciaCentavos: 0, otrosCentavos: 100 },
+      },
+    ]);
+  });
+
+  it('deja fuera a quien ya tiene tarjeta de comisión', () => {
+    expect(asociadosSinComision(lista, ['v1']).map((a) => a.vendedorId)).toEqual(['v2']);
+    expect(asociadosSinComision(lista, ['v1', 'v2'])).toEqual([]);
+    expect(asociadosSinComision(lista, [])).toHaveLength(2);
   });
 });

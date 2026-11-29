@@ -1,7 +1,7 @@
 import { and, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
-import { aplicacionPago, pago, pedido } from '@/db/schema';
-import { cobradoPorAsociado, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
+import { aplicacionPago, pago, pedido, vendedor } from '@/db/schema';
+import { cobradoConNombre, type AsociadoCobro, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import { numericACentavos } from '@/domain/dinero';
 
 /**
@@ -16,15 +16,26 @@ export async function cobradoPorAsociadoEnPeriodo(
   db: Ejecutor,
   p: { desde: string; hasta: string; vendedorId?: string },
 ): Promise<Map<string, CobradoPorMetodo>> {
+  const lista = await cobradoConNombreEnPeriodo(db, p);
+  return new Map(lista.map((a) => [a.vendedorId, a.cobrado]));
+}
+
+/** Lo mismo, una entrada por asociado con su nombre (orden alfabético). La misma consulta agregada. */
+export async function cobradoConNombreEnPeriodo(
+  db: Ejecutor,
+  p: { desde: string; hasta: string; vendedorId?: string },
+): Promise<AsociadoCobro[]> {
   const filas = await db
     .select({
       vendedorId: pedido.vendedorId,
+      vendedorNombre: vendedor.nombre,
       metodo: pago.metodo,
       total: sql<string>`sum(${aplicacionPago.monto})`,
     })
     .from(aplicacionPago)
     .innerJoin(pago, eq(pago.id, aplicacionPago.pagoId))
     .innerJoin(pedido, eq(pedido.id, aplicacionPago.pedidoId))
+    .innerJoin(vendedor, eq(vendedor.id, pedido.vendedorId))
     .where(
       and(
         gte(pago.fecha, p.desde),
@@ -35,8 +46,13 @@ export async function cobradoPorAsociadoEnPeriodo(
         p.vendedorId ? eq(pedido.vendedorId, p.vendedorId) : undefined,
       ),
     )
-    .groupBy(pedido.vendedorId, pago.metodo);
-  return cobradoPorAsociado(
-    filas.map((f) => ({ vendedorId: f.vendedorId, metodo: f.metodo, centavos: numericACentavos(f.total) })),
+    .groupBy(pedido.vendedorId, vendedor.nombre, pago.metodo);
+  return cobradoConNombre(
+    filas.map((f) => ({
+      vendedorId: f.vendedorId,
+      vendedorNombre: f.vendedorNombre,
+      metodo: f.metodo,
+      centavos: numericACentavos(f.total),
+    })),
   );
 }
