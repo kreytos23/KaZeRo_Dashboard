@@ -117,10 +117,13 @@ export async function reporteExhibidores(
         .where(inArray(vPedido.id, ids))
     : [];
   const notaPorId = new Map(notas.map((n) => [n.id, n]));
-  const cobradoPorId = await cobradoPorNotas(
-    db,
-    notas.map((n) => n.id),
-  );
+  // El reparto por método solo se pinta en «Ventas del mes»: sin la casilla no se consulta.
+  const cobradoPorId = o.ventas
+    ? await cobradoPorNotas(
+        db,
+        notas.map((n) => n.id),
+      )
+    : new Map<string, typeof COBRADO_VACIO>();
 
   const hojas = exhibidores.flatMap((e) => {
     const propios = movsPorExhibidor.get(e.id) ?? [];
