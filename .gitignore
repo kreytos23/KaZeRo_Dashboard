@@ -28,3 +28,7 @@ next-env.d.ts
 
 # Ajustes locales de Claude Code
 .claude/settings.local.json
+
+# Pruebas de mutación (Stryker)
+reports/
+.stryker-tmp/
