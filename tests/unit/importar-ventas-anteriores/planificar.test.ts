@@ -80,11 +80,11 @@ describe('planificar las ventas anteriores', () => {
       ],
     );
     expect(p.noDisponible).toEqual([
-      { codigo: 'AN01', detalle: 'en_exhibidor, en exhibidor' },
+      { codigo: 'AN01', detalle: 'en_exhibidor' },
       { codigo: 'AN02', detalle: 'disponible, con asociado' },
       { codigo: 'AN03', detalle: 'apartada' },
-      { codigo: 'AN04', detalle: 'defecto' },
-      { codigo: 'AN05', detalle: 'vendida' },
+      { codigo: 'AN04', detalle: 'defecto; el Excel dice Vendido' },
+      { codigo: 'AN05', detalle: 'vendida; el Excel dice Defecto' },
     ]);
     expect(p.aVendida).toEqual([]);
     expect(p.aDefecto).toEqual([]);
@@ -173,7 +173,7 @@ describe('renderizarPlan', () => {
       'Ya estaba (se omiten):',
       '  AN03 (vendida)',
       'No disponible (no se tocan):',
-      '  AN04 (en_exhibidor, en exhibidor)',
+      '  AN04 (en_exhibidor)',
       'No existe:',
       '  ZZ99',
       `Plan ${p.hash}`,

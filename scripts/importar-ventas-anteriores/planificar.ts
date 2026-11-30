@@ -45,10 +45,19 @@ export function codigosDelExcel(filas: readonly FilaVentaAnterior[]): string[] {
 }
 
 const enKazero = (p: PiezaBd) => p.estado === 'disponible' && !p.enExhibidor && !p.conAsociado;
-const detalle = (p: PiezaBd) =>
-  [p.estado, p.enExhibidor ? 'en exhibidor' : null, p.conAsociado ? 'con asociado' : null]
+const ETIQUETA_ACCION: Record<Accion, string> = { vendido: 'Vendido', defecto: 'Defecto' };
+/** Estado de la pieza y lo que la deja fuera de Kazero, sin repetir el dato; si el Excel pide lo contrario, lo dice. */
+const detalle = (p: PiezaBd, accion: Accion) => {
+  const lugar = [
+    p.estado,
+    p.enExhibidor && p.estado !== 'en_exhibidor' ? 'en exhibidor' : null,
+    p.conAsociado ? 'con asociado' : null,
+  ]
     .filter(Boolean)
     .join(', ');
+  const contrario = p.estado === DESTINO[accion === 'vendido' ? 'defecto' : 'vendido'];
+  return contrario ? `${lugar}; el Excel dice ${ETIQUETA_ACCION[accion]}` : lugar;
+};
 
 export function planificarVentasAnteriores(
   filas: readonly FilaVentaAnterior[],
@@ -88,7 +97,7 @@ export function planificarVentasAnteriores(
     const p = porCodigo.get(codigo);
     if (!p) plan.noExiste.push(codigo);
     else if (p.estado === DESTINO[accion]) plan.yaEstaba.push({ codigo, estado: p.estado });
-    else if (!enKazero(p)) plan.noDisponible.push({ codigo, detalle: detalle(p) });
+    else if (!enKazero(p)) plan.noDisponible.push({ codigo, detalle: detalle(p, accion) });
     else if (accion === 'vendido') plan.aVendida.push({ piezaId: p.id, codigo });
     else plan.aDefecto.push({ piezaId: p.id, codigo, version: p.version });
   }

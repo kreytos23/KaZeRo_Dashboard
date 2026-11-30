@@ -108,7 +108,7 @@ describe('importación de ventas anteriores', () => {
     expect(p.aVendida.map((x) => x.codigo)).toEqual(['VA01']);
     expect(p.aDefecto.map((x) => x.codigo)).toEqual(['VA02']);
     expect(p.noDisponible).toEqual([
-      { codigo: 'VA03', detalle: 'en_exhibidor, en exhibidor' },
+      { codigo: 'VA03', detalle: 'en_exhibidor' },
       { codigo: 'VA04', detalle: 'disponible, con asociado' },
       { codigo: 'VA05', detalle: 'apartada' },
     ]);
@@ -153,14 +153,30 @@ describe('importación de ventas anteriores', () => {
       aEstado: 'defecto',
       nota: NOTA_DEFECTO,
     });
-    // Ni la marca ni el motivo quedan en la sesión: son locales a la transacción.
-    const marca = await owner((db) =>
-      db.execute<{ m: string | null }>(sql`SELECT current_setting('kazero.venta_anterior', true) AS m`),
-    );
-    expect(marca.rows[0]!.m ?? '').toBe('');
     // El buscador la sigue encontrando, ya como vendida.
     const indice = await app((db) => construirIndice(db));
     expect(indice.piezas.find((p) => p[1] === 'VA01')?.[3]).toBe('vendida');
+  });
+
+  it('la marca y el motivo no quedan en la conexión tras el commit', async () => {
+    // Un solo pool: las consultas en serie reutilizan la misma conexión (se comprueba con el pid).
+    const r = await owner(async (db) => {
+      const pid = () => db.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+      let pidTx = 0;
+      await db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT set_config('kazero.venta_anterior', 'si', true), set_config('kazero.motivo', 'Venta anterior', true)`,
+        );
+        pidTx = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
+      });
+      const despues = await db.execute<{ m: string | null; t: string | null }>(
+        sql`SELECT current_setting('kazero.venta_anterior', true) AS m, current_setting('kazero.motivo', true) AS t`,
+      );
+      return { pidTx, pidDespues: (await pid()).rows[0]!.pid, fila: despues.rows[0]! };
+    });
+    expect(r.pidDespues).toBe(r.pidTx);
+    expect(r.fila.m ?? '').toBe('');
+    expect(r.fila.t ?? '').toBe('');
   });
 
   it('una segunda corrida no cambia nada: lo hecho queda como «ya estaba»', async () => {
@@ -285,5 +301,29 @@ describe('trigger: disponible → vendida solo con la marca, el motivo y el rol 
     expect(pgConstraint(await intento('Venta anterior', true))).toBe('movimiento_coherente');
     expect(pgConstraint(await intento(null, false))).toBe('movimiento_coherente');
     expect(await intento('Venta anterior', false)).toBeNull();
+  });
+  it('la app no fabrica un movimiento venta_anterior: pieza vendida a mano, con marca y motivo', async () => {
+    // disponible → apartada → vendida con UPDATE directo y sin movimientos (kz_transicion_pieza_permitida lo permite);
+    // la marca y el motivo no bastan: kazero_app no tiene los privilegios del dueño (kz_venta_anterior_autorizada).
+    const e = await capturar(() =>
+      app((db) =>
+        db.transaction(async (tx) => {
+          const r = await tx.execute<{ id: string }>(
+            sql`SELECT id::text AS id FROM pieza WHERE codigo = 'VA01'`,
+          );
+          const id = r.rows[0]!.id;
+          await tx.execute(sql`UPDATE pieza SET estado = 'apartada' WHERE id = ${id}::uuid`);
+          await tx.execute(sql`UPDATE pieza SET estado = 'vendida' WHERE id = ${id}::uuid`);
+          await tx.execute(
+            sql`SELECT set_config('kazero.venta_anterior', 'si', true), set_config('kazero.motivo', 'Venta anterior', true)`,
+          );
+          await tx.execute(sql`
+            INSERT INTO movimiento_pieza (pieza_id, tipo, de_estado, a_estado, nota)
+            VALUES (${id}::uuid, 'venta_anterior', 'disponible', 'vendida', 'Venta anterior')`);
+        }),
+      ),
+    );
+    expect(pgConstraint(e)).toBe('movimiento_coherente');
+    expect((await ficha('VA01')).estado).toBe('disponible');
   });
 });
