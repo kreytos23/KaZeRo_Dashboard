@@ -185,6 +185,9 @@ describe('PDF de exhibidores', () => {
         piezas: 1,
         totalCentavos: 10000,
         cobradoCentavos: 500,
+        efectivoCentavos: 300,
+        transferenciaCentavos: 200,
+        otrosCentavos: 0,
         saldoCentavos: 9500,
         estado: 'abierto' as const,
       },
@@ -194,6 +197,13 @@ describe('PDF de exhibidores', () => {
   it('una hoja, con y sin ventas del mes: bytes de un PDF', async () => {
     expect(cabecera(await pdfExhibidores(r, [hoja]))).toBe('%PDF-');
     expect(cabecera(await pdfExhibidores(r, [hoja], { ventas: true }))).toBe('%PDF-');
+  });
+  it('con «Otros» en alguna nota también se genera (columna extra y totales)', async () => {
+    const con = {
+      ...hoja,
+      ventas: [{ ...hoja.ventas[0]!, efectivoCentavos: 0, transferenciaCentavos: 0, otrosCentavos: 500 }],
+    };
+    expect(cabecera(await pdfExhibidores(r, [con], { ventas: true }))).toBe('%PDF-');
   });
   it('una hoja sin piezas al cierre también se genera', async () => {
     const vacia = { ...hoja, piezasAlCierre: [], ventas: [] };

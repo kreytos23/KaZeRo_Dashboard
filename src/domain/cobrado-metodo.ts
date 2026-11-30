@@ -79,3 +79,19 @@ export function asociadosSinComision(
   const ids = new Set(conComision);
   return lista.filter((a) => !ids.has(a.vendedorId) && totalCobrado(a.cobrado) > 0);
 }
+
+/**
+ * Lo cobrado por nota (hoja del exhibidor). A diferencia del resto, aquí SÍ entra el saldo a favor: es lo aplicado
+ * a la nota y forma parte de su `pagado`, así que va en «Otros» y efectivo + transferencia + otros = pagado.
+ */
+export function cobradoPorNota(
+  filas: readonly (FilaMetodo & { pedidoId: string })[],
+): Map<string, CobradoPorMetodo> {
+  const m = new Map<string, CobradoPorMetodo>();
+  for (const f of filas) {
+    let c = m.get(f.pedidoId);
+    if (!c) m.set(f.pedidoId, (c = { ...COBRADO_VACIO }));
+    sumar(c, f.metodo === 'saldo_favor' ? { ...f, metodo: 'otro' } : f);
+  }
+  return m;
+}

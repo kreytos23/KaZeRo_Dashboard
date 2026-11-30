@@ -5,6 +5,7 @@ import {
   asociadosSinComision,
   cobradoConNombre,
   cobradoPorAsociado,
+  cobradoPorNota,
   COBRADO_VACIO,
   totalCobrado,
 } from '@/domain/cobrado-metodo';
@@ -102,5 +103,19 @@ describe('asociados que cobraron sin comisión', () => {
     expect(asociadosSinComision(lista, ['v1']).map((a) => a.vendedorId)).toEqual(['v2']);
     expect(asociadosSinComision(lista, ['v1', 'v2'])).toEqual([]);
     expect(asociadosSinComision(lista, [])).toHaveLength(2);
+  });
+});
+
+describe('cobradoPorNota', () => {
+  it('reparte lo aplicado a cada nota por método y el saldo a favor va en «Otros»', () => {
+    const m = cobradoPorNota([
+      { pedidoId: 'a', metodo: 'efectivo', centavos: 5000 },
+      { pedidoId: 'a', metodo: 'transferencia', centavos: 2000 },
+      { pedidoId: 'b', metodo: 'saldo_favor', centavos: 3000 },
+      { pedidoId: 'b', metodo: 'otro', centavos: 100 },
+    ]);
+    expect(m.get('a')).toEqual({ efectivoCentavos: 5000, transferenciaCentavos: 2000, otrosCentavos: 0 });
+    expect(m.get('b')).toEqual({ efectivoCentavos: 0, transferenciaCentavos: 0, otrosCentavos: 3100 });
+    expect(m.get('c')).toBeUndefined();
   });
 });

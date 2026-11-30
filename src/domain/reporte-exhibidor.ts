@@ -45,3 +45,37 @@ export function hojaSale(o: { piezasAlCierre: number; notasDelMes: number; venta
 export function incluirVentas(v: unknown): boolean {
   return v === '1';
 }
+
+/** Lo que la tabla «Ventas del mes» necesita de cada nota (pantalla y PDF la arman igual). */
+export interface VentaTabla {
+  piezas: number;
+  totalCentavos: number;
+  efectivoCentavos: number;
+  transferenciaCentavos: number;
+  otrosCentavos: number;
+  saldoCentavos: number;
+}
+
+/** «Otros» solo se muestra si alguna nota de la hoja cobró por otro método (o con saldo a favor). */
+export const hayOtros = (ventas: readonly VentaTabla[]) => ventas.some((v) => v.otrosCentavos > 0);
+
+/** Fila de totales al final de la tabla: piezas, total, efectivo, transferencia, otros y saldo sumados. */
+export function totalesVentas(ventas: readonly VentaTabla[]): VentaTabla {
+  const t = {
+    piezas: 0,
+    totalCentavos: 0,
+    efectivoCentavos: 0,
+    transferenciaCentavos: 0,
+    otrosCentavos: 0,
+    saldoCentavos: 0,
+  };
+  for (const v of ventas) {
+    t.piezas += v.piezas;
+    t.totalCentavos += v.totalCentavos;
+    t.efectivoCentavos += v.efectivoCentavos;
+    t.transferenciaCentavos += v.transferenciaCentavos;
+    t.otrosCentavos += v.otrosCentavos;
+    t.saldoCentavos += v.saldoCentavos;
+  }
+  return t;
+}

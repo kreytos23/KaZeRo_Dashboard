@@ -1,7 +1,12 @@
-import { and, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
 import { aplicacionPago, pago, pedido, vendedor } from '@/db/schema';
-import { cobradoConNombre, type AsociadoCobro, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
+import {
+  cobradoConNombre,
+  cobradoPorNota,
+  type AsociadoCobro,
+  type CobradoPorMetodo,
+} from '@/domain/cobrado-metodo';
 import { numericACentavos } from '@/domain/dinero';
 
 /**
@@ -54,5 +59,35 @@ export async function cobradoConNombreEnPeriodo(
       metodo: f.metodo,
       centavos: numericACentavos(f.total),
     })),
+  );
+}
+
+/**
+ * Cobrado a hoy de cada nota por método: Σ de lo aplicado vigente (aplicación y pago sin anular), sin filtrar por la
+ * fecha del pago, igual que `v_pedido.pagado`. El saldo a favor cuenta en «Otros». Una sola consulta para el lote.
+ */
+export async function cobradoPorNotas(
+  db: Ejecutor,
+  pedidoIds: readonly string[],
+): Promise<Map<string, CobradoPorMetodo>> {
+  if (pedidoIds.length === 0) return new Map();
+  const filas = await db
+    .select({
+      pedidoId: aplicacionPago.pedidoId,
+      metodo: pago.metodo,
+      total: sql<string>`sum(${aplicacionPago.monto})`,
+    })
+    .from(aplicacionPago)
+    .innerJoin(pago, eq(pago.id, aplicacionPago.pagoId))
+    .where(
+      and(
+        inArray(aplicacionPago.pedidoId, [...pedidoIds]),
+        isNull(pago.anuladoAt),
+        isNull(aplicacionPago.anuladaAt),
+      ),
+    )
+    .groupBy(aplicacionPago.pedidoId, pago.metodo);
+  return cobradoPorNota(
+    filas.map((f) => ({ pedidoId: f.pedidoId, metodo: f.metodo, centavos: numericACentavos(f.total) })),
   );
 }
