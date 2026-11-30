@@ -67,6 +67,7 @@ export function FormAccion({
   deshabilitado = false,
   etiqueta,
   alEnviar,
+  confirmar,
 }: {
   accion: Accion;
   textoBoton: string;
@@ -81,6 +82,8 @@ export function FormAccion({
   etiqueta?: string;
   /** Se llama justo al enviar (antes de la acción): p. ej. para recordar qué había en el formulario. */
   alEnviar?: () => void;
+  /** Si está, el envío pasa por aquí: recibe los datos y un `enviar` que despacha la acción (p. ej. tras un diálogo). */
+  confirmar?: (datos: FormData, enviar: () => void) => void;
 }) {
   const [estado, despachar, pendiente] = useActionState(accion, {});
   const form = useRef<HTMLFormElement>(null);
@@ -107,7 +110,9 @@ export function FormAccion({
         if (pendiente) return;
         alEnviar?.();
         const datos = new FormData(e.currentTarget);
-        startTransition(() => despachar(datos));
+        const enviar = () => startTransition(() => despachar(datos));
+        if (confirmar) confirmar(datos, enviar);
+        else enviar();
       }}
     >
       <EstadoDeAccion.Provider value={estado}>

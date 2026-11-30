@@ -28,3 +28,10 @@ export function normalizar(texto: string): string {
 export function escaparLike(texto: string): string {
   return texto.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
+
+/** Palabras de una búsqueda por nombre: ya normalizadas y sin las de una sola letra (ruido: «de», sí; «y», no). */
+export function palabrasDeBusqueda(texto: string): string[] {
+  return normalizar(texto)
+    .split(' ')
+    .filter((p) => p.length >= 2);
+}

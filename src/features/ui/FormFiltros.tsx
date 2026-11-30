@@ -17,10 +17,13 @@ export function FormFiltros({
   children,
   className,
   textoBoton = 'Ver',
+  enVivo = false,
 }: {
   children: ReactNode;
   className?: string;
   textoBoton?: string;
+  /** Los campos de texto y búsqueda también aplican al teclear (con 300 ms de pausa). Por omisión, no. */
+  enVivo?: boolean;
 }) {
   const router = useRouter();
   const ruta = usePathname();
@@ -57,6 +60,22 @@ export function FormFiltros({
     form.addEventListener('change', alCambiar);
     return () => form.removeEventListener('change', alCambiar);
   }, []);
+  useEffect(() => {
+    const form = formulario.current;
+    if (!enVivo || !form) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const alTeclear = (e: Event) => {
+      const campo = e.target;
+      if (!(campo instanceof HTMLInputElement) || (campo.type !== 'text' && campo.type !== 'search')) return;
+      clearTimeout(timer);
+      timer = setTimeout(alCambiarFiltro, 300);
+    };
+    form.addEventListener('input', alTeclear);
+    return () => {
+      clearTimeout(timer);
+      form.removeEventListener('input', alTeclear);
+    };
+  }, [enVivo]);
   const alEnviar = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     navegar(true);

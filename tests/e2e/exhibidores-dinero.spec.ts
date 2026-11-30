@@ -11,6 +11,9 @@ const formulario = (page: Page, nombre: string) => page.getByRole('region', { na
 test('exhibidor: venta de mostrador con cobro parcial, abono, entrega parcial, cierre bloqueado y cierre', async ({
   page,
 }, info) => {
+  // Recorrido largo (venta, abono, entregas y dos cierres, cada uno una acción del servidor): en móvil de CI no cabe
+  // en los 30 s por omisión. Mismo arreglo que pagos-4b.
+  test.slow();
   const m = marcaDe(info);
   const vendedora = `Lupita ${m}`;
   const nombre = `Vitrina dinero ${m}`;

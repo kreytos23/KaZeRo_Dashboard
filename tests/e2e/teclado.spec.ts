@@ -111,7 +111,13 @@ test.describe('formularios solo con teclado', { tag: '@escritorio' }, () => {
     await tabHacia(page, page.getByLabel('Referencia'));
     await page.keyboard.type('Voca 9');
     await page.keyboard.press('Enter');
-    await expect(estadoCon(page, 'Cliente agregado.')).toBeVisible();
+    // Enter abre la confirmación. El foco arranca en «Cancelar» si hay nombres parecidos (de otras corridas):
+    // se lleva a «Agregar» con el teclado y se confirma con Enter.
+    const agregar = page.getByRole('dialog').getByRole('button', { name: 'Agregar', exact: true });
+    await expect(agregar).toBeVisible({ timeout: 15_000 });
+    await enfocar(page, agregar);
+    await page.keyboard.press('Enter');
+    await expect(estadoCon(page, 'Cliente agregado.')).toBeVisible({ timeout: 15_000 });
 
     // La lista va por páginas: según el nombre, la clienta nueva puede no caer en la primera.
     await irA(page, `/panel/clientes?q=${encodeURIComponent(cliente)}`);
