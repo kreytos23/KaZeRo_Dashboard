@@ -94,3 +94,39 @@ test('exhibidor: venta de mostrador con cobro parcial, abono, entrega parcial, c
   await expect(estadoCon(page, 'Exhibidor cerrado.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cerrar exhibidor' })).toHaveCount(0);
 });
+
+test('exhibidor: la venta guarda sus notas y se ven en la ficha de la nota', async ({ page }, info) => {
+  const m = marcaDe(info);
+  const vendedora = `Noemí ${m}`;
+  const nombre = `Vitrina notas ${m}`;
+  const codigo = `XN${m}01`;
+  const notas = `Paga el resto el viernes ${m}`;
+  await sembrarVendedora(vendedora);
+  await sembrarPiezas([codigo], 10000);
+
+  await irA(page, '/panel/exhibidores');
+  await elegirOpcion(page, 'Asociado', vendedora, true);
+  await page.getByLabel('Nombre del exhibidor').fill(nombre);
+  await page.getByRole('button', { name: 'Crear exhibidor' }).click();
+  await expect(estadoCon(page, 'Exhibidor creado.')).toBeVisible();
+  await page.getByRole('link', { name: nombre }).click();
+  await expect(page.getByRole('heading', { name: nombre, exact: true })).toBeVisible();
+
+  const envio = page.getByRole('form', { name: 'Enviar al exhibidor' });
+  await envio.getByText('Pegar varios códigos').click();
+  await envio.getByLabel('Códigos', { exact: true }).fill(codigo);
+  await envio.getByRole('button', { name: 'Enviar 1 pieza' }).click();
+  await expect(estadoCon(page, '1 pieza enviada.')).toBeVisible();
+
+  const venta = formulario(page, 'Registrar venta');
+  await venta.getByLabel('Códigos vendidos').fill(codigo);
+  await venta.getByLabel('Sin clienta (venta de mostrador)').check();
+  await expect(venta.getByText('Total de la nota: $100.00')).toBeVisible();
+  await venta.getByLabel('Notas', { exact: true }).fill(notas);
+  await venta.getByRole('button', { name: 'Registrar venta' }).click();
+  // Al venderse la única pieza, el formulario de venta desaparece y con él su aviso: se comprueba en la lista.
+  const ventas = page.getByRole('region', { name: 'Ventas (1)', exact: true });
+  await expect(ventas.getByText('Liquidado')).toBeVisible();
+  await ventas.getByRole('link', { name: /^KZR-\d+$/ }).click();
+  await expect(page.locator('dt:has-text("Notas") + dd > p')).toHaveText(notas);
+});

@@ -131,7 +131,23 @@ describe('PDF', () => {
       ],
     };
     expect(cabecera(await pdfComisiones(r))).toBe('%PDF-');
+    const cobrado = new Map([
+      ['v1', { efectivoCentavos: 50000, transferenciaCentavos: 2550, otrosCentavos: 0 }],
+    ]);
+    expect(cabecera(await pdfComisiones(r, cobrado))).toBe('%PDF-');
     expect(cabecera(await pdfComisiones({ ...r, cerrado: false, vendedoras: [] }))).toBe('%PDF-');
+    // Asociados que cobraron sin pedidos comisionables: van aparte, también con el reporte vacío.
+    const soloCobro = [
+      {
+        vendedorId: 'v2',
+        vendedorNombre: 'Asociado Sin Comisión',
+        cobrado: { efectivoCentavos: 30000, transferenciaCentavos: 0, otrosCentavos: 500 },
+      },
+    ];
+    expect(cabecera(await pdfComisiones(r, cobrado, soloCobro))).toBe('%PDF-');
+    expect(
+      cabecera(await pdfComisiones({ ...r, cerrado: false, vendedoras: [] }, new Map(), soloCobro)),
+    ).toBe('%PDF-');
   });
 });
 

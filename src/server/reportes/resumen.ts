@@ -1,21 +1,27 @@
 import { and, asc, count, eq, gte, isNull, lte, ne, notInArray, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
 import { pago, vCliente, vPedido, vPedidoItem, vPieza } from '@/db/schema';
+import { agruparPorMetodo, totalCobrado, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import { importesConDescuento } from '@/domain/devolucion';
 import { numericACentavos } from '@/domain/dinero';
 import { hoyMX } from '@/domain/fechas';
 import { resumirLineas, top5, type FilaTop, type LineaVendida } from '@/domain/resumen';
 import { etiquetaUbicacion } from '@/domain/ubicacion';
+import { cobradoPorAsociadoEnPeriodo } from './cobrado-metodo';
 import { reporteDeudores } from './deudores';
 
 export interface Resumen {
   ventasCentavos: number;
   notas: number;
   cobrosCentavos: number;
+  /** M-2 por método: suma exactamente `cobrosCentavos`. */
+  cobrosPorMetodo: CobradoPorMetodo;
   margenCentavos: number;
   baseMargenCentavos: number;
   piezasSinCosto: number;
   topVendedoras: FilaConId[];
+  /** Lo aplicado a las notas de cada asociado en el periodo, por método (`cobrado-metodo.ts`), por id de asociado. */
+  cobradoAsociados: Map<string, CobradoPorMetodo>;
   topCategorias: { nombre: string; centavos: number }[];
   topClientas: FilaConId[];
   porCobrarCentavos: number;
@@ -49,7 +55,7 @@ export async function resumenDePeriodo(
     lte(vPedido.fecha, p.hasta),
     ne(vPedido.estado, 'cancelado'),
   );
-  const [notas, lineas, cobros, deudores, ubicaciones] = await Promise.all([
+  const [notas, lineas, cobros, deudores, ubicaciones, cobradoAsociados] = await Promise.all([
     db
       .select({
         total: vPedido.total,
@@ -79,9 +85,10 @@ export async function resumenDePeriodo(
       // id. Las devueltas siguen en el total: entran al reparto (M-3), pero no al resultado.
       .where(and(delPeriodo, isNull(vPedidoItem.quitadoAt)))
       .orderBy(asc(vPedidoItem.pedidoId), asc(vPedidoItem.id)),
-    // M-2: cobros del periodo sin los pagos deshechos ni el saldo a favor (no es dinero nuevo).
+    // M-2: cobros del periodo sin los pagos deshechos ni el saldo a favor (no es dinero nuevo). Por método: el
+    // total es la suma de los grupos, así el desglose cuadra por construcción.
     db
-      .select({ total: sql<string>`coalesce(sum(${pago.monto}), 0)` })
+      .select({ metodo: pago.metodo, total: sql<string>`coalesce(sum(${pago.monto}), 0)` })
       .from(pago)
       .where(
         and(
@@ -90,7 +97,8 @@ export async function resumenDePeriodo(
           isNull(pago.anuladoAt),
           ne(pago.metodo, 'saldo_favor'),
         ),
-      ),
+      )
+      .groupBy(pago.metodo),
     reporteDeudores(db, { hoy }),
     // M-6: dónde está hoy lo que sigue en inventario.
     db
@@ -104,6 +112,7 @@ export async function resumenDePeriodo(
       .from(vPieza)
       .where(notInArray(vPieza.estado, ['vendida', 'regalo', 'defecto']))
       .groupBy(vPieza.ubicacion, vPieza.exhibidorNombre, vPieza.vendedorCustodiaNombre),
+    cobradoPorAsociadoEnPeriodo(db, { desde: p.desde, hasta: p.hasta }),
   ]);
 
   const vendedoras = new Map<string, FilaConId>();
@@ -160,14 +169,20 @@ export async function resumenDePeriodo(
     inventario.valorCentavos += valorCentavos;
   }
 
+  const cobrosPorMetodo = agruparPorMetodo(
+    cobros.map((c) => ({ metodo: c.metodo, centavos: numericACentavos(c.total) })),
+  );
+
   return {
     ventasCentavos,
     notas: notas.length,
-    cobrosCentavos: numericACentavos(cobros[0]!.total),
+    cobrosCentavos: totalCobrado(cobrosPorMetodo),
+    cobrosPorMetodo,
     margenCentavos: r.margenCentavos,
     baseMargenCentavos: r.baseMargenCentavos,
     piezasSinCosto: r.piezasSinCosto,
     topVendedoras: top5(vendedoras.values()),
+    cobradoAsociados,
     topCategorias: top5([...r.categorias].map(([nombre, centavos]) => ({ nombre, centavos }))),
     topClientas: top5(clientas.values()),
     porCobrarCentavos: deudores.totalCentavos,

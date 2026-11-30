@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { conDbLectura } from '@/db/client';
-import { mesDeUrl, nombreMes } from '@/domain/comisiones';
+import { COBRADO_VACIO, asociadosSinComision } from '@/domain/cobrado-metodo';
+import { finDeMes, mesDeUrl, nombreMes } from '@/domain/comisiones';
 import { formatoMXN, porcentajeLegible } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
@@ -14,8 +15,9 @@ import { uuidOpcional } from '@/server/acciones';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { mesesComisiones, reporteComisiones } from '@/server/comisiones/lecturas';
 import { ErrorNegocio } from '@/server/errores';
+import { cobradoConNombreEnPeriodo } from '@/server/reportes/cobrado-metodo';
 import { listarVendedores } from '@/server/vendedores/servicio';
-import { ETIQUETA_METODO } from '../../pedidos/etiquetas';
+import { ETIQUETA_METODO, textoCobrado } from '../../pedidos/etiquetas';
 import { SelectorVendedora } from '../SelectorVendedora';
 import { FormCerrarMes, FormRegistrarPagoComision, PagoRegistrado } from './FormsComisiones';
 
@@ -38,19 +40,32 @@ export default async function Comisiones({
   const vendedorId = uuidOpcional(typeof sp.vendedor === 'string' ? sp.vendedor : null) ?? '';
   const hoy = hoyMX();
   // El reporte completo (no filtrado): el cierre y su confirmación siempre hablan de todo el mes.
-  const { meses, vendedores, mes, r } = await conDbLectura(async (db) => {
+  const { meses, vendedores, mes, r, cobradoLista } = await conDbLectura(async (db) => {
     const meses = await mesesComisiones(db, hoy);
     const mes = mesDeUrl(typeof sp.mes === 'string' ? sp.mes : null) ?? meses.abierto;
-    const [vendedores, r] = await Promise.all([
+    // Vista adicional: lo cobrado en el mes por método (no toca la comisión).
+    const [vendedores, r, cobradoLista] = await Promise.all([
       listarVendedores(db),
       reporteComisiones(db, mes, { hoy, abierto: meses.abierto }),
+      cobradoConNombreEnPeriodo(db, {
+        desde: mes,
+        hasta: finDeMes(mes),
+        vendedorId: vendedorId || undefined,
+      }),
     ]);
-    return { meses, vendedores, mes, r };
+    return { meses, vendedores, mes, r, cobradoLista };
   }).catch((e: unknown) => {
     if (e instanceof ErrorNegocio && e.codigo === 'no_encontrado') notFound();
     throw e;
   });
   const vendedoras = vendedorId ? r.vendedoras.filter((x) => x.vendedorId === vendedorId) : r.vendedoras;
+  const cobrado = new Map(cobradoLista.map((a) => [a.vendedorId, a.cobrado]));
+  // Cobraron en el mes sin pedidos comisionables: no tienen tarjeta de comisión, pero su efectivo también cuenta.
+  // La consulta ya viene filtrada por asociado.
+  const soloCobro = asociadosSinComision(
+    cobradoLista,
+    r.vendedoras.map((x) => x.vendedorId),
+  );
   const totalCentavos = vendedoras.reduce((s, x) => s + x.comisionCentavos, 0);
   const numPedidos = vendedoras.reduce((s, x) => s + x.pedidos, 0);
   const opcionesMes = [
@@ -137,6 +152,10 @@ export default async function Comisiones({
                 </span>
               </summary>
               <div className="flex flex-col gap-4 border-t border-borde px-4 py-3">
+                <p className="text-dato tabular-nums">
+                  <span className="font-medium">Cobrado en el mes:</span>{' '}
+                  {textoCobrado(cobrado.get(x.vendedorId) ?? COBRADO_VACIO)}
+                </p>
                 {r.cerrado && r.corteId && x.estadoPago === 'pendiente' && (
                   <FormRegistrarPagoComision
                     mes={mes}
@@ -189,6 +208,30 @@ export default async function Comisiones({
             </details>
           ))}
         </div>
+      )}
+
+      {soloCobro.length > 0 && (
+        <section aria-labelledby="cobro-sin-comision" className="flex flex-col gap-2">
+          <h2 id="cobro-sin-comision" className="text-lg font-semibold">
+            Cobraron sin pedidos comisionables
+          </h2>
+          <ul className="tarjeta flex flex-col divide-y divide-borde px-4">
+            {soloCobro.map((a) => (
+              <li
+                key={a.vendedorId}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 text-dato"
+              >
+                <span className="flex flex-col">
+                  <span className="font-semibold">{a.vendedorNombre}</span>
+                  <span className="tabular-nums">
+                    <span className="font-medium">Cobrado en el mes:</span> {textoCobrado(a.cobrado)}
+                  </span>
+                </span>
+                <span className="text-meta text-tinta-suave">Sin comisión</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

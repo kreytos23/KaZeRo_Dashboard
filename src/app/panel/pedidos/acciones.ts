@@ -25,7 +25,7 @@ import { agregarComprobante, type Comprobante } from '@/server/pagos/comprobante
 import { registrarPagoDePedido, type MetodoPago } from '@/server/pagos/servicio';
 import { subirComprobante } from '@/server/pagos/subida';
 import { devolverPiezaDefectuosa } from '@/server/pedidos/devolucion';
-import { cancelarPedido, crearPedido, editarPedido } from '@/server/pedidos/servicio';
+import { actualizarNotasPedido, cancelarPedido, crearPedido, editarPedido } from '@/server/pedidos/servicio';
 import { revalidarPedido, revalidarPedidos } from './revalidar';
 
 function folioDe(fd: FormData): number {
@@ -227,6 +227,25 @@ export async function accionEditarPedido(_: EstadoAccion, fd: FormData): Promise
     );
     revalidarPedido(folio);
     redirect(`/panel/pedidos/${folio}?editado=1`);
+  });
+}
+
+/** Notas extras: solo cambia `notas`, en cualquier estado del pedido (abierto, liquidado o cancelado). */
+export async function accionActualizarNotas(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { adminId } = await requerirSesion();
+  return ejecutarAccion(async () => {
+    const folio = folioDe(fd);
+    await conDb((db) =>
+      actualizarNotasPedido(db, {
+        key: uuidDe(fd, 'key'),
+        adminId,
+        pedidoId: uuidDe(fd, 'pedidoId'),
+        version: versionDe(fd),
+        notas: texto(fd, 'notas').slice(0, 1000),
+      }),
+    );
+    revalidarPedido(folio);
+    return 'Notas guardadas.';
   });
 }
 

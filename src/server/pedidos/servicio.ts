@@ -679,3 +679,37 @@ export async function editarPedido(
     ),
   );
 }
+
+/**
+ * Cambia solo las notas de un pedido, en cualquier estado (abierto, liquidado o cancelado): son informativas, no
+ * tocan dinero, piezas ni estado. Bloqueo optimista con `version`; el trigger de auditoría guarda el antes/después
+ * en el historial del pedido, sin motivo (R-09 solo lo exige en campos de dinero). Orden de bloqueo: cliente → pedido.
+ */
+export async function actualizarNotasPedido(
+  db: Ejecutor,
+  d: { key: string; adminId: string; pedidoId: string; version: number; notas?: string },
+): Promise<{ notas: string }> {
+  const v = { pedidoId: d.pedidoId, version: d.version, notas: validarNotas(d.notas) };
+  return conErroresDeNegocio(() =>
+    db.transaction((tx) =>
+      conIdempotencia(
+        tx,
+        { key: d.key, adminId: d.adminId, operacion: 'actualizarNotasPedido', payload: v },
+        async () => {
+          await fijarContextoAuditoria(tx, { adminId: d.adminId, motivo: null });
+          const p = await bloquearPedido(tx, v.pedidoId);
+          if (p.version !== v.version) throw conflictoVersion();
+          // Se lanza (revierte) en vez de devolver: la llave de idempotencia queda libre para el cambio real.
+          if (p.notas === v.notas) throw new ErrorNegocio('sin_cambios', 'No hay cambios que guardar.');
+          const filas = await tx
+            .update(pedido)
+            .set({ notas: v.notas, version: sql`${pedido.version} + 1` })
+            .where(and(eq(pedido.id, p.id), eq(pedido.version, v.version)))
+            .returning({ id: pedido.id });
+          if (!filas.length) throw conflictoVersion();
+          return { notas: v.notas };
+        },
+      ),
+    ),
+  );
+}

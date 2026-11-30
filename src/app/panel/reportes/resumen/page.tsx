@@ -1,4 +1,6 @@
+import { Fragment, type ReactNode } from 'react';
 import { conDbLectura } from '@/db/client';
+import { COBRADO_VACIO, type CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import { formatoMXN } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { periodoDeUrl, type FilaTop } from '@/domain/resumen';
@@ -6,6 +8,7 @@ import { Campo, Selector } from '@/features/ui/Campo';
 import { FormFiltros } from '@/features/ui/FormFiltros';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { resumenDePeriodo } from '@/server/reportes/resumen';
+import { ETIQUETA_METODO, textoCobrado } from '../../pedidos/etiquetas';
 
 export const metadata = { title: 'Resumen' };
 
@@ -16,21 +19,62 @@ const OPCIONES = [
   { valor: 'rango', texto: 'Rango de fechas' },
 ];
 
-function Dato({ titulo, valor, detalle }: { titulo: string; valor: string; detalle?: string }) {
+function Dato({
+  titulo,
+  valor,
+  detalle,
+  children,
+}: {
+  titulo: string;
+  valor: string;
+  detalle?: string;
+  children?: ReactNode;
+}) {
   return (
-    <section className="tarjeta flex min-w-0 flex-col gap-1 p-4">
+    <section aria-label={titulo} className="tarjeta flex min-w-0 flex-col gap-1 p-4">
       <h2 className="text-dato text-tinta-suave">{titulo}</h2>
       <p className="text-destacado font-bold tabular-nums">{valor}</p>
       {detalle && <p className="text-meta text-tinta-suave">{detalle}</p>}
+      {children}
     </section>
   );
 }
 
+/** Desglose de la tarjeta Cobros: las tres filas suman exactamente el total de arriba (M-2). */
+function CobrosPorMetodo({ c }: { c: CobradoPorMetodo }) {
+  const filas = [
+    [ETIQUETA_METODO.efectivo, c.efectivoCentavos],
+    [ETIQUETA_METODO.transferencia, c.transferenciaCentavos],
+    ['Otros', c.otrosCentavos],
+  ] as const;
+  return (
+    <div role="group" aria-label="Cobros por método">
+      <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 border-t border-borde pt-2 text-meta tabular-nums">
+        {filas.map(([etiqueta, centavos]) => (
+          <Fragment key={etiqueta}>
+            <dt className="text-tinta-suave">{etiqueta}</dt>
+            <dd className="text-right">{formatoMXN(centavos)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** Barras de una sola serie: el largo es proporcional al mayor, sin pista de fondo ni animación; el monto va en texto. */
-function Top({ titulo, filas }: { titulo: string; filas: FilaTop[] }) {
+function Top({
+  titulo,
+  filas,
+  detalle,
+}: {
+  titulo: string;
+  filas: FilaTop[];
+  /** Texto chico bajo el monto de cada fila (no cambia el orden ni la barra). */
+  detalle?: (f: FilaTop) => string;
+}) {
   const mayor = filas[0]?.centavos ?? 0;
   return (
-    <section className="tarjeta flex min-w-0 flex-col gap-3 p-4">
+    <section aria-label={titulo} className="tarjeta flex min-w-0 flex-col gap-3 p-4">
       <h2 className="text-monto font-semibold">{titulo}</h2>
       {filas.length === 0 ? (
         <p className="text-dato text-tinta-suave">Sin ventas en el periodo.</p>
@@ -42,6 +86,7 @@ function Top({ titulo, filas }: { titulo: string; filas: FilaTop[] }) {
                 <span className="min-w-0 truncate">{f.nombre}</span>
                 <span className="shrink-0 tabular-nums">{formatoMXN(f.centavos)}</span>
               </div>
+              {detalle && <p className="text-meta text-tinta-suave tabular-nums">{detalle(f)}</p>}
               <div
                 aria-hidden
                 className="h-1.5 rounded-full bg-primario"
@@ -102,7 +147,9 @@ export default async function Resumen({
           valor={formatoMXN(r.ventasCentavos)}
           detalle={`${r.notas} ${r.notas === 1 ? 'nota' : 'notas'}`}
         />
-        <Dato titulo="Cobros" valor={formatoMXN(r.cobrosCentavos)} />
+        <Dato titulo="Cobros" valor={formatoMXN(r.cobrosCentavos)}>
+          <CobrosPorMetodo c={r.cobrosPorMetodo} />
+        </Dato>
         <Dato
           titulo="Margen"
           valor={pct === null ? sinMargen : formatoMXN(r.margenCentavos)}
@@ -119,7 +166,13 @@ export default async function Resumen({
         </p>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <Top titulo="Top asociados" filas={r.topVendedoras} />
+        <Top
+          titulo="Top asociados"
+          filas={r.topVendedoras}
+          detalle={(f) =>
+            `Cobrado: ${textoCobrado((f.id && r.cobradoAsociados.get(f.id)) || COBRADO_VACIO, { sinOtros: true })}`
+          }
+        />
         <Top titulo="Top categorías" filas={r.topCategorias} />
         <Top titulo="Top clientas" filas={r.topClientas} />
       </div>
