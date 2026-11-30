@@ -60,8 +60,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: reports/stryker-incremental.json
-          key: stryker-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'stryker.config.json', 'src/domain/**', 'tests/unit/**') }}
-          restore-keys: stryker-${{ runner.os }}-
+          # El incremental no detecta cambios del runner: la configuración y las dependencias van en el prefijo, así
+          # una caché de otra configuración nunca se restaura; el código y las pruebas, en la parte variable.
+          key: stryker-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'stryker.config.json', 'vitest.mutacion.config.ts', 'vitest.config.ts', 'tsconfig.json') }}-${{ hashFiles('src/domain/**', 'tests/unit/**') }}
+          restore-keys: stryker-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'stryker.config.json', 'vitest.mutacion.config.ts', 'vitest.config.ts', 'tsconfig.json') }}-
       - run: pnpm test:mutacion
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
