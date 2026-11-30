@@ -32,8 +32,10 @@ test('la lista de clientes se pagina de 10 en 10 y conserva el filtro en los enl
   await irA(page, `/panel/clientes?q=${prefijo}&pagina=99`);
   await expect(filas).toHaveCount(1);
 
-  // Filtrar desde el formulario vuelve a la página 1.
-  await page.getByRole('button', { name: 'Filtrar' }).click();
+  // Buscar escribiendo (sin pulsar nada) actualiza la URL y vuelve a la página 1.
+  await irA(page, `/panel/clientes?q=${prefijo}&pagina=2`);
+  await page.getByLabel('Buscar clientes').fill(`${prefijo} 0`);
+  await expect(page).toHaveURL(new RegExp(`q=${prefijo}\+0$|q=${prefijo}%200$`));
   await expect(page).not.toHaveURL(/pagina=/);
-  await expect(filas).toHaveCount(10);
+  await expect(filas).toHaveCount(9);
 });

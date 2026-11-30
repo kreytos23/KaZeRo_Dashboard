@@ -204,6 +204,7 @@ test('cliente con alta rápida se encuentra sin acentos', async ({ page }, info)
   await page.getByLabel('Nombre', { exact: true }).fill(`Rocío Santibañez ${m}`);
   await page.getByLabel('Referencia').fill('5to norte');
   await page.getByRole('button', { name: 'Agregar cliente' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Agregar', exact: true }).click();
   await expect(estadoCon(page, 'Cliente agregado.')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Buscar' }).fill(`santibanez ${m.toLowerCase()}`);

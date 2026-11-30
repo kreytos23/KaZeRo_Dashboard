@@ -5,7 +5,7 @@ import { conDb } from '@/db/client';
 import type { EstadoAccion } from '@/features/ui/estado';
 import { ejecutarAccion, texto, uuidDe, uuidOpcionalDe, versionDe } from '@/server/acciones';
 import { requerirSesion } from '@/server/auth/sesion-actual';
-import { actualizarCliente, crearCliente } from '@/server/clientes/servicio';
+import { actualizarCliente, clientesParecidos, crearCliente } from '@/server/clientes/servicio';
 
 export async function accionCrearCliente(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
   await requerirSesion();
@@ -48,4 +48,17 @@ export async function accionEditarCliente(_: EstadoAccion, fd: FormData): Promis
     revalidatePath('/panel/clientes');
     return 'Cambios guardados.';
   });
+}
+
+/** Para el aviso previo al alta: nunca lanza, y sin coincidencias (o ante un error) devuelve []. */
+export async function accionClientesParecidos(
+  nombre: string,
+): Promise<{ id: string; nombre: string; referencia: string | null }[]> {
+  await requerirSesion();
+  if (typeof nombre !== 'string') return [];
+  try {
+    return await conDb((db) => clientesParecidos(db, nombre.slice(0, 120)));
+  } catch {
+    return [];
+  }
 }

@@ -4,10 +4,10 @@ import { acotarPagina, leerPagina } from '@/domain/paginacion';
 import { Campo } from '@/features/ui/Campo';
 import { EstadoVacio } from '@/features/ui/EstadoVacio';
 import { Paginacion } from '@/features/ui/Paginacion';
-import { FormAccion } from '@/features/ui/FormAccion';
+import { FormFiltros } from '@/features/ui/FormFiltros';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { contarClientes, listarClientes } from '@/server/clientes/servicio';
-import { accionCrearCliente } from './acciones';
+import { NuevoCliente } from './NuevoCliente';
 
 export const metadata = { title: 'Clientes' };
 
@@ -31,46 +31,49 @@ export default async function PaginaClientes({
     return [pag === solicitada ? primera : await pedir(pag), n, pag] as const;
   });
   return (
-    <section className="flex max-w-3xl flex-col gap-6">
+    <section className="flex max-w-6xl flex-col gap-6">
       <h1 className="text-2xl font-semibold">Clientes</h1>
-      <FormAccion accion={accionCrearCliente} textoBoton="Agregar cliente" limpiarAlGuardar>
-        <Campo etiqueta="Nombre" name="nombre" required maxLength={120} />
-        <Campo etiqueta="Referencia" name="referencia" maxLength={120} placeholder="5to norte, Voca 9…" />
-      </FormAccion>
-      <form className="flex gap-2" role="search">
-        <Campo etiqueta="Filtrar clientes" name="q" type="search" defaultValue={q} maxLength={120} />
-        <button className="boton-secundario self-end">Filtrar</button>
-      </form>
-      <ul className="tarjeta flex flex-col divide-y overflow-hidden empty:hidden divide-borde px-4">
-        {clientes.map((c) => (
-          <li
-            key={c.id}
-            className="fila-enlace relative flex min-h-14 flex-wrap items-center gap-x-2 py-2 text-dato"
-          >
-            {/* Enlace extendido a toda la fila: el toque no exige apuntar al nombre. */}
-            <Link
-              href={`/panel/clientes/${c.id}`}
-              className="enlace text-monto font-semibold after:absolute after:inset-0 after:content-['']"
-            >
-              {c.nombre}
-            </Link>
-            {c.referencia && <span className="text-tinta-suave"> · {c.referencia}</span>}
-          </li>
-        ))}
-      </ul>
-      <Paginacion pagina={pagina} total={total} porPagina={POR_PAGINA} parametros={{ q }} />
-      {clientes.length === 0 &&
-        (q ? (
-          <EstadoVacio
-            titulo={`No hay clientes que coincidan con «${q}».`}
-            accion={{ href: '/panel/clientes', texto: 'Quitar filtro' }}
-          />
-        ) : (
-          <EstadoVacio
-            titulo="Aún no hay clientes."
-            detalle="Agrega la primera con el formulario de arriba."
-          />
-        ))}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <FormFiltros enVivo textoBoton="Buscar" className="flex gap-2">
+            <Campo etiqueta="Buscar clientes" name="q" type="search" defaultValue={q} maxLength={120} />
+          </FormFiltros>
+          <ul className="tarjeta flex flex-col divide-y overflow-hidden empty:hidden divide-borde px-4">
+            {clientes.map((c) => (
+              <li
+                key={c.id}
+                className="fila-enlace relative flex min-h-14 flex-wrap items-center gap-x-2 py-2 text-dato"
+              >
+                {/* Enlace extendido a toda la fila: el toque no exige apuntar al nombre. */}
+                <Link
+                  href={`/panel/clientes/${c.id}`}
+                  className="enlace text-monto font-semibold after:absolute after:inset-0 after:content-['']"
+                >
+                  {c.nombre}
+                </Link>
+                {c.referencia && <span className="text-tinta-suave"> · {c.referencia}</span>}
+              </li>
+            ))}
+          </ul>
+          <Paginacion pagina={pagina} total={total} porPagina={POR_PAGINA} parametros={{ q }} />
+          {clientes.length === 0 &&
+            (q ? (
+              <EstadoVacio
+                titulo={`No hay clientes que coincidan con «${q}».`}
+                accion={{ href: '/panel/clientes', texto: 'Quitar filtro' }}
+              />
+            ) : (
+              <EstadoVacio
+                titulo="Aún no hay clientes."
+                detalle="Agrégala con el formulario «Nuevo cliente»."
+              />
+            ))}
+        </div>
+        <aside className="tarjeta flex flex-col gap-3 p-4 lg:sticky lg:top-4">
+          <h2 className="text-lg font-semibold">Nuevo cliente</h2>
+          <NuevoCliente />
+        </aside>
+      </div>
     </section>
   );
 }

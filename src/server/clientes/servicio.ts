@@ -1,9 +1,9 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
 import { cliente, vCliente } from '@/db/schema';
 import { calcularCambios } from '@/domain/auditoria';
 import { parsearFechaISO } from '@/domain/fechas';
-import { escaparLike, normalizar } from '@/domain/texto';
+import { escaparLike, normalizar, palabrasDeBusqueda } from '@/domain/texto';
 import { fijarContextoAuditoria, motivoPara } from '@/server/auditoria/servicio';
 import { ErrorNegocio, conErroresDeNegocio, conflictoVersion } from '@/server/errores';
 import { MSG_PREVIAS_RANGO } from './mensajes';
@@ -151,3 +151,34 @@ export async function contarClientes(db: Ejecutor, o: { q?: string } = {}): Prom
   return r?.n ?? 0;
 }
 export type ClienteFila = Awaited<ReturnType<typeof listarClientes>>[number];
+
+/** Expresión indexada de búsqueda de clientes (la misma de condicionesClientes y del índice trigram). */
+const TEXTO_CLIENTE = sql`kz_normalizar(${vCliente.nombre} || ' ' || coalesce(${vCliente.referencia}, ''))`;
+
+/**
+ * Clientes que podrían ser la misma persona que `nombre`: contienen todas sus palabras (en cualquier orden, con
+ * referencia incluida) o su nombre se le parece (trigram ≥ 0.4, para faltas de ortografía). Sin «Venta de mostrador».
+ * pg_trgm vive en `public` (migración 0003, sin esquema), igual que kz_normalizar: se califica por seguridad.
+ */
+export async function clientesParecidos(
+  db: Ejecutor,
+  nombre: string,
+  limite = 5,
+): Promise<{ id: string; nombre: string; referencia: string | null }[]> {
+  const q = normalizar(nombre);
+  if (q.length < 2) return [];
+  const similitud = sql`public.similarity(kz_normalizar(${vCliente.nombre}), ${q})`;
+  const todasLasPalabras = palabrasDeBusqueda(q).map(
+    (p) => sql`${TEXTO_CLIENTE} LIKE ${'%' + escaparLike(p) + '%'} ESCAPE '\\'`,
+  );
+  const coincide = or(
+    todasLasPalabras.length ? and(...todasLasPalabras) : undefined,
+    sql`${similitud} >= 0.4`,
+  );
+  return db
+    .select({ id: vCliente.id, nombre: vCliente.nombre, referencia: vCliente.referencia })
+    .from(vCliente)
+    .where(and(eq(vCliente.esMostrador, false), coincide))
+    .orderBy(desc(similitud), asc(vCliente.nombre))
+    .limit(Math.min(Math.max(Math.trunc(limite), 1), 20));
+}
