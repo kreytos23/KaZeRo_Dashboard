@@ -82,12 +82,20 @@ async function enFila<T extends unknown[]>(
         const limite = Date.now() + 15000;
         for (;;) {
           const r = await tx.execute<{ n: number }>(
-            // Esperar una fila bloqueada es esperar el transactionid de quien la tiene (sin `database`):
-            // se cuentan los procesos en espera, no los bloqueos. No se une con pg_stat_activity: oculta
+            // Solo cuenta la fila que cuelga de ESTA transacción: quien espera por ella y, en cadena, quien
+            // espera detrás (el segundo en una fila espera el bloqueo de tupla del primero, no a nosotros).
+            // Filtrar por base no basta: esperar una fila es esperar un transactionid, que no lleva `database`,
+            // así que se colaban los procesos en espera de los otros workers de CI (otras bases, mismo
+            // servidor) y la operación siguiente salía antes de tiempo. No se une con pg_stat_activity: oculta
             // las sesiones de otros roles (datname NULL) y dejaría de contar a quien espera.
-            sql`SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l
-              WHERE NOT l.granted AND l.pid <> pg_backend_pid()
-                AND (l.database IS NULL OR l.database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
+            sql`WITH RECURSIVE fila(pid) AS (
+                  SELECT l.pid FROM pg_locks l
+                    WHERE NOT l.granted AND pg_backend_pid() = ANY (pg_blocking_pids(l.pid))
+                  UNION
+                  SELECT l.pid FROM pg_locks l JOIN fila f ON f.pid = ANY (pg_blocking_pids(l.pid))
+                    WHERE NOT l.granted
+                )
+                SELECT count(DISTINCT pid)::int AS n FROM fila`,
           );
           if (r.rows[0]!.n >= esperando) break;
           if (Date.now() > limite) throw new Error('La operación no llegó a esperar el bloqueo');

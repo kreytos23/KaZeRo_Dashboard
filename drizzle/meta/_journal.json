@@ -232,6 +232,13 @@
       "when": 1796004882155,
       "tag": "0032_ventas_anteriores_reglas",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796019884983,
+      "tag": "0033_pieza_sin_vendida_a_disponible",
+      "breakpoints": true
     }
   ]
 }
