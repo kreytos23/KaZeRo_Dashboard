@@ -3,11 +3,13 @@ import { nombreMes } from '@/domain/comisiones';
 import { formatoMXN } from '@/domain/dinero';
 import { fechaCorta, fechaLarga } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
+import { hayOtros, totalesVentas, type VentaTabla } from '@/domain/reporte-exhibidor';
 import type { HojaExhibidor, ReporteExhibidores } from '@/server/reportes/exhibidores';
 import { Fila, Pie, estilos } from './estilos';
 
-const ANCHOS_VENTAS = [12, 13, 7, 17, 17, 17, 17];
-const ALINEAR_VENTAS: ('l' | 'r')[] = ['l', 'l', 'r', 'r', 'r', 'r', 'r'];
+// Sin «Otros»: Folio, Fecha, Pzas, Total, Efectivo, Transferencia, Saldo, Estado. Con «Otros» se estrechan las demás.
+const ANCHOS_VENTAS = [9, 12, 6, 14, 14, 17, 14, 14];
+const ANCHOS_VENTAS_OTROS = [8, 11, 5, 12, 12, 15, 12, 12, 13];
 const ESTADO = { abierto: 'Abierta', liquidado: 'Pagada', cancelado: 'Cancelada' } as const;
 
 /** Columnas de la relación: ID, Descripción, Precio de venta y Fecha de venta (vacía, se llena a mano). */
@@ -80,6 +82,18 @@ function Cabecera({ logo }: { logo: Buffer }) {
 }
 
 function Ventas({ h }: { h: HojaExhibidor }) {
+  const otros = hayOtros(h.ventas);
+  const anchos = otros ? ANCHOS_VENTAS_OTROS : ANCHOS_VENTAS;
+  // Folio y Fecha a la izquierda; Estado, la última, también.
+  const alinear: ('l' | 'r')[] = anchos.map((_, i) => (i < 2 || i === anchos.length - 1 ? 'l' : 'r'));
+  const montos = (v: VentaTabla) => [
+    formatoMXN(v.totalCentavos),
+    formatoMXN(v.efectivoCentavos),
+    formatoMXN(v.transferenciaCentavos),
+    ...(otros ? [formatoMXN(v.otrosCentavos)] : []),
+    formatoMXN(v.saldoCentavos),
+  ];
+  const t = totalesVentas(h.ventas);
   return (
     <View style={estilos.grupo}>
       <Text style={estilos.grupoTitulo} minPresenceAhead={60}>
@@ -91,26 +105,40 @@ function Ventas({ h }: { h: HojaExhibidor }) {
         <>
           <Fila
             estilo={estilos.filaCab}
-            anchos={ANCHOS_VENTAS}
-            alinear={ALINEAR_VENTAS}
-            celdas={['Folio', 'Fecha', 'Pzas', 'Total', 'Cobrado', 'Saldo', 'Estado']}
+            anchos={anchos}
+            alinear={alinear}
+            celdas={[
+              'Folio',
+              'Fecha',
+              'Pzas',
+              'Total',
+              'Efectivo',
+              'Transferencia',
+              ...(otros ? ['Otros'] : []),
+              'Saldo',
+              'Estado',
+            ]}
           />
           {h.ventas.map((v) => (
             <Fila
               key={v.pedidoId}
-              anchos={ANCHOS_VENTAS}
-              alinear={ALINEAR_VENTAS}
+              anchos={anchos}
+              alinear={alinear}
               celdas={[
                 formatoFolio(v.folio),
                 fechaCorta(v.fecha),
                 String(v.piezas),
-                formatoMXN(v.totalCentavos),
-                formatoMXN(v.cobradoCentavos),
-                formatoMXN(v.saldoCentavos),
+                ...montos(v),
                 ESTADO[v.estado],
               ]}
             />
           ))}
+          <Fila
+            estilo={estilos.filaCab}
+            anchos={anchos}
+            alinear={alinear}
+            celdas={['Totales', '', String(t.piezas), ...montos(t), '']}
+          />
         </>
       )}
     </View>
