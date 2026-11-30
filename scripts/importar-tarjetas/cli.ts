@@ -7,9 +7,8 @@
  */
 import { parseArgs } from 'node:util';
 import { GuardaBdError, prepararDestinoDetallado } from '../lib/guarda-bd';
-import { autorizarLimpieza } from '../lib/limpieza';
+import { exigirLlavesProduccion } from '../lib/llaves-produccion';
 import { cadenaConexion, listarRamasDetalle, type RamaNeon } from '../lib/neon';
-import { validarRespaldo } from '../importar-kzr/cli';
 import { RUTA_ENV_LOCAL } from '../migrar-excel/cli';
 import { aplicarTarjetas, ErrorPlanTarjetas, simularTarjetas } from './bd';
 import { leerTarjetasArchivo } from './leer';
@@ -85,20 +84,10 @@ export async function ejecutarTarjetas(
     }
     if (modo === 'aplicar' && destino.esProduccion) {
       try {
-        const ramas = a.values['confirmo-produccion'] && a.values.respaldo ? d.ramas() : [];
-        autorizarLimpieza(
-          { esProduccion: true, esDevelopment: false, otraBd: false, ramas: ramas.map((r) => r.name) },
-          {
-            confirmoProduccion: a.values['confirmo-produccion']!,
-            confirmoDevelopment: false,
-            respaldo: a.values.respaldo,
-          },
+        exigirLlavesProduccion(
+          { confirmoProduccion: a.values['confirmo-produccion']!, respaldo: a.values.respaldo },
+          { ...d, hostDestino: destino.host },
         );
-        validarRespaldo(ramas, a.values.respaldo!, {
-          ahora: d.ahora(),
-          hostDestino: destino.host,
-          hostProduccionNeon: d.hostProduccionNeon(),
-        });
       } catch (e) {
         if (!(e instanceof GuardaBdError)) throw e;
         d.log(
