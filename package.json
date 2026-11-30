@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --project unit",
+    "test:mutacion": "stryker run",
     "test:watch": "vitest --project unit",
     "test:integracion": "tsx scripts/test-neon.ts integracion",
     "test:e2e": "tsx scripts/test-neon.ts e2e",
@@ -50,6 +51,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "26.6.5",
     "@types/qrcode": "1.5.6",
