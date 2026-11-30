@@ -431,6 +431,22 @@ describe('devolución de una pieza de un pedido liquidado (D-13..D-17)', () => {
     );
   });
 
+  it('pieza_transicion (0033): una pieza vendida nunca vuelve a disponible, ni con movimiento', async () => {
+    const p = await nuevaPieza('AF13');
+    await vender(p, await nuevoPedido());
+    expect(await resultado(() => q(sql`UPDATE pieza SET estado = 'disponible' WHERE id = ${p}`))).toBe(
+      'pieza_transicion',
+    );
+    const conMovimiento = () =>
+      enTx(async (tx) => {
+        await tx.execute(sql`UPDATE pieza SET estado = 'disponible' WHERE id = ${p}`);
+        await mov(tx, p, 'cambio_estado', 'vendida', 'disponible');
+      });
+    expect(await resultado(conMovimiento)).toBe('pieza_transicion');
+    const [fila] = (await q(sql`SELECT estado::text AS estado FROM pieza WHERE id = ${p}`)).rows;
+    expect(fila).toEqual({ estado: 'vendida' });
+  });
+
   it('devolucion_validar: pedido liquidado, línea vigente, pieza vendida, montos y fecha', async () => {
     // Pedido abierto.
     const pa = await nuevaPieza('AA01');
