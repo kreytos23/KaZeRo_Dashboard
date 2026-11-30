@@ -5,6 +5,7 @@ import { conDbUrl } from '@/db/pool';
 import { vExhibidor, vPedido } from '@/db/schema';
 import { mesAnterior, mesDe, mesSiguiente } from '@/domain/comisiones';
 import { hoyMX } from '@/domain/fechas';
+import { totalesVentas } from '@/domain/reporte-exhibidor';
 import { crearCliente } from '@/server/clientes/servicio';
 import { registrarVentaExhibidor } from '@/server/exhibidores/dinero';
 import { crearExhibidor, enviarPiezas, regresarPiezas } from '@/server/exhibidores/servicio';
@@ -96,6 +97,75 @@ describe('reporte mensual de exhibidores', () => {
       cobradoCentavos: 5000,
       saldoCentavos: 15000,
       estado: 'abierto',
+    });
+  });
+
+  it('el cobrado de la nota se reparte por método y suma lo mismo que cobrado', async () => {
+    await enviar('RM01', 'RM02');
+    const v = await venta(['RM01', 'RM02'], 5000);
+    await app((db) =>
+      registrarPagoDePedido(db, {
+        key: randomUUID(),
+        adminId,
+        pedidoId: v.pedidoId,
+        montoCentavos: 3000,
+        metodo: 'transferencia',
+        pagador: 'cliente',
+        confirmarDuplicado: true,
+      }),
+    );
+    const h = await hoja(true);
+    expect(h.ventas).toHaveLength(1);
+    const n = h.ventas[0]!;
+    expect(n).toMatchObject({
+      efectivoCentavos: 5000,
+      transferenciaCentavos: 3000,
+      otrosCentavos: 0,
+      cobradoCentavos: 8000,
+    });
+    expect(n.efectivoCentavos + n.transferenciaCentavos + n.otrosCentavos).toBe(n.cobradoCentavos);
+  });
+
+  it('lo aplicado con saldo a favor va en «Otros» y la suma sigue cuadrando con cobrado', async () => {
+    // Una nota cobrada y cancelada deja 60 a favor de la clienta; con ellos se paga la segunda nota.
+    await enviar('RM03', 'RM04');
+    const primera = await venta(['RM03'], 6000);
+    const [p] = await app((db) => db.select().from(vPedido).where(eq(vPedido.id, primera.pedidoId)));
+    await app((db) =>
+      cancelarPedido(db, {
+        key: randomUUID(),
+        adminId,
+        pedidoId: primera.pedidoId,
+        version: p!.version,
+        motivo: 'Ya no la quiere',
+      }),
+    );
+    const segunda = await venta(['RM04'], 4000);
+    await app((db) =>
+      registrarPagoDePedido(db, {
+        key: randomUUID(),
+        adminId,
+        pedidoId: segunda.pedidoId,
+        montoCentavos: 2000,
+        metodo: 'saldo_favor',
+        pagador: 'cliente',
+        confirmarDuplicado: true,
+      }),
+    );
+    const h = await hoja(true);
+    const n = h.ventas.find((x) => x.pedidoId === segunda.pedidoId)!;
+    expect(n).toMatchObject({
+      efectivoCentavos: 4000,
+      transferenciaCentavos: 0,
+      otrosCentavos: 2000,
+      cobradoCentavos: 6000,
+    });
+    for (const x of h.ventas)
+      expect(x.efectivoCentavos + x.transferenciaCentavos + x.otrosCentavos).toBe(x.cobradoCentavos);
+    expect(totalesVentas(h.ventas)).toMatchObject({
+      piezas: h.ventas.reduce((a, x) => a + x.piezas, 0),
+      efectivoCentavos: 4000,
+      otrosCentavos: 2000,
     });
   });
 

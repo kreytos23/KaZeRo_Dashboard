@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { mesAnterior, mesesRecientes } from '@/domain/comisiones';
 import {
+  hayOtros,
   hojaSale,
   incluirVentas,
   notasVendidas,
   piezasAlCierre,
+  totalesVentas,
   type MovExhibidor,
+  type VentaTabla,
 } from '@/domain/reporte-exhibidor';
 
 let orden = 0;
@@ -79,5 +82,48 @@ describe('casilla «Incluir ventas del mes»', () => {
     expect(incluirVentas('1')).toBe(true);
     for (const v of [null, undefined, '', '0', 'si', 'true', '1 ', ['1']])
       expect(incluirVentas(v)).toBe(false);
+  });
+});
+
+describe('tabla «Ventas del mes»: columnas y totales', () => {
+  const v = (o: Partial<VentaTabla> = {}): VentaTabla => ({
+    piezas: 1,
+    totalCentavos: 10000,
+    efectivoCentavos: 0,
+    transferenciaCentavos: 0,
+    otrosCentavos: 0,
+    saldoCentavos: 0,
+    ...o,
+  });
+
+  it('«Otros» solo aparece si alguna nota cobró por otro método', () => {
+    expect(hayOtros([])).toBe(false);
+    expect(hayOtros([v({ efectivoCentavos: 500 }), v({ transferenciaCentavos: 300 })])).toBe(false);
+    expect(hayOtros([v(), v({ otrosCentavos: 1 })])).toBe(true);
+  });
+
+  it('la fila de totales suma piezas, total, cada método y saldo', () => {
+    const t = totalesVentas([
+      v({
+        piezas: 2,
+        totalCentavos: 20000,
+        efectivoCentavos: 5000,
+        transferenciaCentavos: 2000,
+        saldoCentavos: 13000,
+      }),
+      v({ piezas: 1, totalCentavos: 10000, otrosCentavos: 4000, saldoCentavos: 6000 }),
+    ]);
+    expect(t).toEqual({
+      piezas: 3,
+      totalCentavos: 30000,
+      efectivoCentavos: 5000,
+      transferenciaCentavos: 2000,
+      otrosCentavos: 4000,
+      saldoCentavos: 19000,
+    });
+  });
+
+  it('sin ventas, todo en cero', () => {
+    expect(totalesVentas([])).toEqual(v({ piezas: 0, totalCentavos: 0 }));
   });
 });

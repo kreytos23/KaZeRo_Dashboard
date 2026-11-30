@@ -3,8 +3,10 @@ import type { Ejecutor } from '@/db/pool';
 import { vExhibidor, vMovimientoPieza, vPedido, vPieza } from '@/db/schema';
 import { mesDe, mesSiguiente, type Mes } from '@/domain/comisiones';
 import { numericACentavos } from '@/domain/dinero';
+import { COBRADO_VACIO } from '@/domain/cobrado-metodo';
 import { hoyMX } from '@/domain/fechas';
 import { hojaSale, notasVendidas, piezasAlCierre, type MovExhibidor } from '@/domain/reporte-exhibidor';
+import { cobradoPorNotas } from './cobrado-metodo';
 
 export interface HojaExhibidor {
   exhibidorId: string;
@@ -17,7 +19,12 @@ export interface HojaExhibidor {
     fecha: string;
     piezas: number;
     totalCentavos: number;
+    /** Lo cobrado a hoy (`pagado`) y su reparto por método: efectivo + transferencia + otros = cobrado. */
     cobradoCentavos: number;
+    efectivoCentavos: number;
+    transferenciaCentavos: number;
+    /** Otros métodos y saldo a favor aplicado. */
+    otrosCentavos: number;
     saldoCentavos: number;
     estado: 'abierto' | 'liquidado' | 'cancelado';
   }[];
@@ -42,7 +49,7 @@ function agrupar<T, K>(filas: readonly T[], llave: (f: T) => K): Map<K, T[]> {
 }
 
 /**
- * Todas las hojas de un mes, en tres consultas como mucho (exhibidores, movimientos y, si hubo ventas, sus notas):
+ * Todas las hojas de un mes, en cuatro consultas como mucho (exhibidores, movimientos y, si hubo ventas, sus notas y lo cobrado por método):
  * una joyería tiene pocos exhibidores y el filtro por exhibidor se hace en quien llama. Sale la hoja con piezas al
  * cierre o, con `ventas`, la que vendió en el mes (`hojaSale`). X-1: columnas explícitas, sin costo ni datos de la
  * clienta.
@@ -110,6 +117,13 @@ export async function reporteExhibidores(
         .where(inArray(vPedido.id, ids))
     : [];
   const notaPorId = new Map(notas.map((n) => [n.id, n]));
+  // El reparto por método solo se pinta en «Ventas del mes»: sin la casilla no se consulta.
+  const cobradoPorId = o.ventas
+    ? await cobradoPorNotas(
+        db,
+        notas.map((n) => n.id),
+      )
+    : new Map<string, typeof COBRADO_VACIO>();
 
   const hojas = exhibidores.flatMap((e) => {
     const propios = movsPorExhibidor.get(e.id) ?? [];
@@ -143,6 +157,7 @@ export async function reporteExhibidores(
                 piezas: n,
                 totalCentavos: numericACentavos(nota.total),
                 cobradoCentavos: numericACentavos(nota.pagado),
+                ...(cobradoPorId.get(id) ?? COBRADO_VACIO),
                 saldoCentavos: numericACentavos(nota.saldo),
                 estado: nota.estado,
               },
