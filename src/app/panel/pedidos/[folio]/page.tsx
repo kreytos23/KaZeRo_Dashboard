@@ -22,6 +22,7 @@ import { obtenerPedidoPorFolio } from '@/server/pedidos/lecturas';
 import { saldoFavorDe } from '@/server/saldo-favor/servicio';
 import { ETIQUETA_METODO_REGISTRADO, fechaCorta } from '../etiquetas';
 import { FormDevolver } from './FormDevolver';
+import { FormNotas } from './FormNotas';
 import { FormCancelarPedido, FormRegistrarPago } from './FormsPedido';
 
 type Params = Promise<{ folio: string }>;
@@ -154,7 +155,11 @@ export default async function FichaPedido({
             <dt className="font-medium">Tarjeta</dt>
             <dd>{textoLealtadGuardada(p)}</dd>
             <dt className="font-medium">Notas</dt>
-            <dd className="max-w-prose whitespace-pre-line">{p.notas || '—'}</dd>
+            <dd className="min-w-0">
+              <p className="max-w-prose whitespace-pre-line">{p.notas || '—'}</p>
+              {/* Las notas son informativas: se editan en cualquier estado, sin tocar montos ni piezas. */}
+              <FormNotas pedidoId={p.id} folio={p.folio} version={p.version} notas={p.notas} />
+            </dd>
           </dl>
 
           <section aria-labelledby="piezas-pedido" className="order-4 flex flex-col gap-2 lg:order-2">

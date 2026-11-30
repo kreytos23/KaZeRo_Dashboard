@@ -1,5 +1,6 @@
 import 'server-only';
 import { renderToBuffer } from '@react-pdf/renderer';
+import type { AsociadoCobro, CobradoPorMetodo } from '@/domain/cobrado-metodo';
 import type { ReporteComisiones } from '@/server/comisiones/lecturas';
 import type { reporteDeudores } from '@/server/reportes/deudores';
 import type { HojaExhibidor, ReporteExhibidores } from '@/server/reportes/exhibidores';
@@ -16,9 +17,15 @@ export async function pdfDeudores(
   return new Uint8Array(await renderToBuffer(<DeudoresPdf r={r} filtro={filtroVendedora} logo={logo} />));
 }
 
-export async function pdfComisiones(r: ReporteComisiones): Promise<Uint8Array> {
+export async function pdfComisiones(
+  r: ReporteComisiones,
+  cobrado: ReadonlyMap<string, CobradoPorMetodo> = new Map(),
+  soloCobro: readonly AsociadoCobro[] = [],
+): Promise<Uint8Array> {
   const logo = await logoPng();
-  return new Uint8Array(await renderToBuffer(<ComisionesPdf r={r} logo={logo} />));
+  return new Uint8Array(
+    await renderToBuffer(<ComisionesPdf r={r} cobrado={cobrado} soloCobro={soloCobro} logo={logo} />),
+  );
 }
 
 export async function pdfExhibidores(

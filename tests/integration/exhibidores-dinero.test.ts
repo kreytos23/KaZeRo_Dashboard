@@ -124,6 +124,22 @@ describe('venta del exhibidor', () => {
     expect(p).toMatchObject({ clienteId: gloriaId, vendedorId: perlaId, cuentaTarjeta: true });
   });
 
+  it('guarda las notas en la nota KZR (recortadas) y sin notas queda vacía', async () => {
+    const v = await venta({ notas: '  Pagará el resto el viernes  ' });
+    const [p] = await app((db) => db.select().from(pedido).where(eq(pedido.id, v.pedidoId)));
+    expect(p!.notas).toBe('Pagará el resto el viernes');
+    const sin = await venta({ codigos: ['EX02'] });
+    const [q] = await app((db) => db.select().from(pedido).where(eq(pedido.id, sin.pedidoId)));
+    expect(q!.notas).toBe('');
+  });
+
+  it('rechaza notas de más de 500 caracteres con la regla de «Nuevo pedido» y no deja nada', async () => {
+    const e = await falla(venta({ notas: 'x'.repeat(501) }));
+    expect(e).toMatchObject({ codigo: 'notas_invalidas', campo: 'notas' });
+    expect(await app((db) => db.select().from(pedido))).toHaveLength(0);
+    expect((await app((db) => obtenerPiezaPorCodigo(db, 'EX01')))!.estado).toBe('en_exhibidor');
+  });
+
   it('cobro parcial deja la nota abierta; un abono posterior marcado con el exhibidor suma al por entregar', async () => {
     const v = await venta({ cobradoCentavos: 4000 });
     expect(v.estado).toBe('abierto');
