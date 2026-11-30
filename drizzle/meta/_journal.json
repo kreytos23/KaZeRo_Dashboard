@@ -218,6 +218,20 @@
       "when": 1795632534676,
       "tag": "0030_exhibidor_cambiar_asociado",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796004876711,
+      "tag": "0031_secret_captain_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796004882155,
+      "tag": "0032_ventas_anteriores_reglas",
+      "breakpoints": true
     }
   ]
 }

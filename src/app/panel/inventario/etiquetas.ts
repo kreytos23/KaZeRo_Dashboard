@@ -25,6 +25,8 @@ export const ETIQUETA_MOVIMIENTO: Record<string, string> = {
   entrega_vendedora: 'Entregada a un asociado',
   regreso_vendedora: 'Regresó de un asociado',
   devolucion: 'Devuelta por defecto',
+  // 2026-11-30: importada del Excel de piezas vendidas antes de las notas KZR.
+  venta_anterior: 'Venta anterior al sistema (antes de KZR-100)',
 };
 
 /** Texto del movimiento en el historial de la pieza; los de custodia y devolución nombran a la vendedora o al pedido. */

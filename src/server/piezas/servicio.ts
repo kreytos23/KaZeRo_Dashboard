@@ -188,7 +188,7 @@ export async function editarPieza(
       if (cambios.some((c) => c.campo === 'precio') && PRECIO_FIJADO_POR_PEDIDO.includes(actual.estado))
         throw new ErrorNegocio(
           'pieza_precio_bloqueado',
-          'No se puede cambiar el precio de una pieza apartada o vendida: su pedido ya lo fijó.',
+          'No se puede cambiar el precio de una pieza apartada o vendida: ya quedó fijado.',
           'precio',
         );
       await fijarContextoAuditoria(tx, {

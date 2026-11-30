@@ -129,6 +129,9 @@ describe('ubicación en el inventario (Plan 3.1)', () => {
     expect(textoMovimiento({ ...m, tipo: 'regreso_vendedora' })).toBe('Regresó a Kazero de Perla');
     expect(textoMovimiento({ ...m, tipo: 'devolucion' })).toBe('Devuelta por defecto (KZR-5)');
     expect(textoMovimiento({ ...m, tipo: 'alta' })).toBe('Alta');
+    expect(textoMovimiento({ vendedorNombre: null, pedidoFolio: null, tipo: 'venta_anterior' })).toBe(
+      'Venta anterior al sistema (antes de KZR-100)',
+    );
     expect(textoMovimiento({ vendedorNombre: null, pedidoFolio: null, tipo: 'entrega_vendedora' })).toBe(
       'Entregada a un asociado',
     );

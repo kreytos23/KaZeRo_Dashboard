@@ -171,7 +171,7 @@ export default async function FichaPieza({ params }: { params: Promise<{ codigo:
         />
         {precioFijo && (
           <p id="precio-fijo" className="text-meta text-tinta-suave">
-            El precio lo fijó su pedido: no se cambia mientras la pieza esté{' '}
+            El precio ya quedó fijado: no se cambia mientras la pieza esté{' '}
             {ETIQUETA_ESTADO[p.estado].toLowerCase()}.
           </p>
         )}

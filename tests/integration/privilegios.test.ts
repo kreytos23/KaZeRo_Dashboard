@@ -176,6 +176,17 @@ describe('privilegios de kazero_app (mínimo privilegio)', () => {
     );
     expect(r.rows[0]).toEqual({ columna: true, regla: true, regla_publica: false, disparador: false });
   });
+  it('0032: kazero_app evalúa la regla de venta anterior (para que su intento se rechace) pero PUBLIC no', async () => {
+    const r = await conDbUrl(urlOwner(), (db) =>
+      db.execute<{ app: boolean; publica: boolean; autorizada_app: boolean }>(sql`
+        SELECT has_function_privilege('kazero_app', 'public.kz_venta_anterior_autorizada()', 'EXECUTE') AS app,
+               has_function_privilege('public', 'public.kz_venta_anterior_autorizada()', 'EXECUTE') AS publica,
+               pg_has_role('kazero_app', (SELECT relowner FROM pg_class WHERE oid = 'public.pieza'::regclass), 'USAGE')
+                 AS autorizada_app`),
+    );
+    // autorizada_app = false: kazero_app no tiene los privilegios del dueño, así que la regla nunca le da permiso.
+    expect(r.rows[0]).toEqual({ app: true, publica: false, autorizada_app: false });
+  });
   it('matriz EXACTA de privilegios de tabla de kazero_app en todo public', async () => {
     const r = await conDbUrl(urlOwner(), (db) =>
       db.execute<{ p: string }>(sql`
