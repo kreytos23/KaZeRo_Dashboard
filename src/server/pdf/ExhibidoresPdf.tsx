@@ -8,8 +8,8 @@ import type { HojaExhibidor, ReporteExhibidores } from '@/server/reportes/exhibi
 import { Fila, Pie, estilos } from './estilos';
 
 // Sin «Otros»: Folio, Fecha, Pzas, Total, Efectivo, Transferencia, Saldo, Estado. Con «Otros» se estrechan las demás.
-const ANCHOS_VENTAS = [9, 12, 6, 14, 14, 17, 14, 14];
-const ANCHOS_VENTAS_OTROS = [8, 11, 5, 12, 12, 15, 12, 12, 13];
+const ANCHOS_VENTAS = [10, 13, 6, 14, 14, 16, 14, 13];
+const ANCHOS_VENTAS_OTROS = [10, 13, 5, 12, 12, 14, 10, 12, 12];
 const ESTADO = { abierto: 'Abierta', liquidado: 'Pagada', cancelado: 'Cancelada' } as const;
 
 /** Columnas de la relación: ID, Descripción, Precio de venta y Fecha de venta (vacía, se llena a mano). */
@@ -84,8 +84,8 @@ function Cabecera({ logo }: { logo: Buffer }) {
 function Ventas({ h }: { h: HojaExhibidor }) {
   const otros = hayOtros(h.ventas);
   const anchos = otros ? ANCHOS_VENTAS_OTROS : ANCHOS_VENTAS;
-  // Folio y Fecha a la izquierda; Estado, la última, también.
-  const alinear: ('l' | 'r')[] = anchos.map((_, i) => (i < 2 || i === anchos.length - 1 ? 'l' : 'r'));
+  // Folio y Fecha a la izquierda; números y Estado a la derecha (así Estado no se pega al Saldo).
+  const alinear: ('l' | 'r')[] = anchos.map((_, i) => (i < 2 ? 'l' : 'r'));
   const montos = (v: VentaTabla) => [
     formatoMXN(v.totalCentavos),
     formatoMXN(v.efectivoCentavos),
