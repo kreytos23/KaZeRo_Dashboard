@@ -54,6 +54,8 @@ export const tipoMovimiento = pgEnum('tipo_movimiento', [
   'entrega_vendedora',
   'regreso_vendedora',
   'devolucion',
+  // 2026-11-30: pieza vendida antes del sistema (antes de KZR-100), sin nota. Solo la escribe el importador.
+  'venta_anterior',
 ]);
 export const estadoExhibidor = pgEnum('estado_exhibidor', ['abierto', 'cerrado']);
 
