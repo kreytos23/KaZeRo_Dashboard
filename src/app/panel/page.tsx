@@ -9,7 +9,11 @@ import { EstadoVacio } from '@/features/ui/EstadoVacio';
 import { FECHA_LARGA } from '@/features/ui/formato';
 import { PorEntregar } from '@/features/exhibidores/PorEntregar';
 import { Saldo } from '@/features/ui/Saldo';
-import { calcularMesAbierto, comisionesPendientes, reporteComisiones } from '@/server/comisiones/lecturas';
+import {
+  calcularPeriodoAbierto,
+  comisionesPendientes,
+  reporteComisiones,
+} from '@/server/comisiones/lecturas';
 import { nombreDeAdmin } from '@/server/auth/administradores';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { exhibidoresPorEntregar } from '@/server/exhibidores/lecturas-dinero';
@@ -26,10 +30,10 @@ export default async function Panel() {
       nombreDeAdmin(db, adminId),
       reporteDeudores(db, { hoy }),
       comisionesPendientes(db),
-      calcularMesAbierto(db, hoy),
+      calcularPeriodoAbierto(db, hoy),
       exhibidoresPorEntregar(db),
     ]);
-    const curso = await reporteComisiones(db, abierto, { hoy, abierto });
+    const curso = await reporteComisiones(db, null, { hoy, abierto });
     return { nombre, deudas, pendientes, curso, abierto, porEntregar };
   });
   const cierre = textoCierre(abierto, hoy);
@@ -164,9 +168,9 @@ export default async function Panel() {
         ) : (
           <ul className="tarjeta flex flex-col gap-2 p-5">
             {pendientes.map((p) => (
-              <li key={`${p.mes}-${p.vendedorId}`} className="flex justify-between gap-3 text-dato">
+              <li key={`${p.corteId}-${p.vendedorId}`} className="flex justify-between gap-3 text-dato">
                 <Link
-                  href={`/panel/reportes/comisiones?mes=${p.mes.slice(0, 7)}&vendedor=${p.vendedorId}`}
+                  href={`/panel/reportes/comisiones?corte=${p.corteId}&vendedor=${p.vendedorId}`}
                   className="underline-offset-2 hover:underline"
                 >
                   {p.vendedorNombre} · {p.nombre}

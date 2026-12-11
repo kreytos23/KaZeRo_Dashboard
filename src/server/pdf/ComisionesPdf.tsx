@@ -20,9 +20,9 @@ const A_COBRO = [34, 22, 22, 22];
 const L_COBRO: ('l' | 'r')[] = ['l', 'r', 'r', 'r'];
 const L_DETALLE: ('l' | 'r')[] = ['l', 'l', 'l', 'r', 'r'];
 
-/** «Mes cerrado el 1 dic 2026»: el instante de cierre (UTC) se muestra en el día de México. */
+/** «Corte cerrado el 1/12/2026»: el instante de cierre (UTC) se muestra en el día de México. */
 export function textoCierre(cerradoAt: string | null): string {
-  return `Mes cerrado${cerradoAt ? ` el ${fechaCorta(hoyMX(new Date(cerradoAt)))}` : ''}`;
+  return `Corte cerrado${cerradoAt ? ` el ${fechaCorta(hoyMX(new Date(cerradoAt)))}` : ''}`;
 }
 
 export function ComisionesPdf({
@@ -32,9 +32,9 @@ export function ComisionesPdf({
   logo,
 }: {
   r: ReporteComisiones;
-  /** Lo cobrado en el mes por método, por asociado (vista adicional, no cambia la comisión). */
+  /** Lo cobrado en el periodo por método, por asociado (vista adicional, no cambia la comisión). */
   cobrado: ReadonlyMap<string, CobradoPorMetodo>;
-  /** Cobraron en el mes sin pedidos comisionables: van aparte, sin comisión. */
+  /** Cobraron en el periodo sin pedidos comisionables: van aparte, sin comisión. */
   soloCobro?: readonly AsociadoCobro[];
   logo: Buffer;
 }) {
@@ -49,7 +49,7 @@ export function ComisionesPdf({
             r.cerrado ? textoCierre(r.cerradoAt) : 'Estimado, sin cerrar',
           ]}
         />
-        {r.vendedoras.length === 0 && <Text style={estilos.vacio}>No hay comisiones en este mes.</Text>}
+        {r.vendedoras.length === 0 && <Text style={estilos.vacio}>No hay comisiones en este periodo.</Text>}
         {r.vendedoras.map((v) => (
           <View key={v.vendedorId} style={estilos.grupo}>
             <Text style={estilos.grupoTitulo} minPresenceAhead={80}>
@@ -73,7 +73,7 @@ export function ComisionesPdf({
               ]}
             />
             <Text style={estilos.cobrado}>
-              Cobrado en el mes: {textoCobrado(cobrado.get(v.vendedorId) ?? COBRADO_VACIO)}
+              Cobrado en el periodo: {textoCobrado(cobrado.get(v.vendedorId) ?? COBRADO_VACIO)}
             </Text>
             {v.pedidosDetalle.length > 0 && (
               <View style={{ marginTop: 6 }}>
@@ -125,7 +125,7 @@ export function ComisionesPdf({
                 ]}
               />
             ))}
-            <Text style={estilos.cobrado}>Sin comisión: no tienen pedidos comisionables en el mes.</Text>
+            <Text style={estilos.cobrado}>Sin comisión: no tienen pedidos comisionables en el periodo.</Text>
           </View>
         )}
         <View style={estilos.total}>

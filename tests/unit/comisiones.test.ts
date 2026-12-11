@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   comisionCentavos,
   finDeMes,
-  mesAbierto,
   mesAnterior,
-  mesCerrable,
   mesDe,
   mesDeUrl,
   MESES,
   mesesRecientes,
   mesSiguiente,
+  motivoNoCerrable,
+  nombrePeriodo,
+  periodoAbierto,
   nombreMes,
   resumenPorVendedora,
   type LineaComision,
@@ -29,30 +30,96 @@ describe('meses', () => {
     expect(mesSiguiente('2026-12-01')).toBe('2027-01-01');
     expect(mesSiguiente('2026-03-01')).toBe('2026-04-01');
   });
-  it('un mes solo se cierra cuando ya terminó', () => {
-    expect(mesCerrable('2026-11-01', '2026-11-30')).toBe(false);
-    expect(mesCerrable('2026-11-01', '2026-12-01')).toBe(true);
-  });
   it('nombreMes', () => {
     expect(nombreMes('2026-11-01')).toBe('Noviembre 2026');
     expect(nombreMes('2027-01-01')).toBe('Enero 2027');
   });
 });
 
-describe('mesAbierto', () => {
-  it('sin cierres ni liquidaciones es el mes de hoy', () => {
-    expect(mesAbierto({ ultimoCerrado: null, liquidacionMasAntigua: null, hoy: '2026-11-15' })).toBe(
-      '2026-11-01',
+describe('periodoAbierto', () => {
+  it('sin cortes ni liquidaciones es solo hoy', () => {
+    expect(periodoAbierto({ ultimoHasta: null, liquidacionMasAntigua: null, hoy: '2026-11-15' })).toEqual({
+      desde: '2026-11-15',
+      hasta: '2026-11-15',
+    });
+  });
+  it('tras un corte empieza al día siguiente, aunque haya pagos atrasados', () => {
+    expect(
+      periodoAbierto({ ultimoHasta: '2026-10-31', liquidacionMasAntigua: '2026-09-10', hoy: '2026-11-15' }),
+    ).toEqual({ desde: '2026-11-01', hasta: '2026-11-15' });
+  });
+  it('el día siguiente cruza de mes y de año', () => {
+    expect(
+      periodoAbierto({ ultimoHasta: '2026-12-31', liquidacionMasAntigua: null, hoy: '2027-01-05' }),
+    ).toEqual({
+      desde: '2027-01-01',
+      hasta: '2027-01-05',
+    });
+    expect(
+      periodoAbierto({ ultimoHasta: '2028-02-28', liquidacionMasAntigua: null, hoy: '2028-03-05' }).desde,
+    ).toBe('2028-02-29');
+  });
+  it('sin cortes, desde la liquidación más antigua', () => {
+    expect(
+      periodoAbierto({ ultimoHasta: null, liquidacionMasAntigua: '2026-08-20', hoy: '2026-11-15' }),
+    ).toEqual({
+      desde: '2026-08-20',
+      hasta: '2026-11-15',
+    });
+  });
+  it('si ya se cortó hoy, el periodo empieza mañana (desde > hasta)', () => {
+    expect(
+      periodoAbierto({ ultimoHasta: '2026-11-15', liquidacionMasAntigua: null, hoy: '2026-11-15' }),
+    ).toEqual({
+      desde: '2026-11-16',
+      hasta: '2026-11-15',
+    });
+  });
+});
+
+describe('nombrePeriodo', () => {
+  it('mismo año: el año va una sola vez al final', () => {
+    expect(nombrePeriodo('2026-10-01', '2026-12-10')).toBe('1 oct – 10 dic 2026');
+  });
+  it('años distintos: cada fecha lleva su año', () => {
+    expect(nombrePeriodo('2026-12-28', '2027-01-05')).toBe('28 dic 2026 – 5 ene 2027');
+  });
+  it('un solo día', () => {
+    expect(nombrePeriodo('2026-12-10', '2026-12-10')).toBe('10 dic 2026');
+  });
+  it('abrevia los doce meses', () => {
+    const abrevs = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    abrevs.forEach((a, i) => {
+      const m = String(i + 1).padStart(2, '0');
+      expect(nombrePeriodo(`2026-${m}-03`, `2026-${m}-20`)).toBe(`3 ${a} – 20 ${a} 2026`);
+    });
+  });
+});
+
+describe('motivoNoCerrable', () => {
+  const base = { desde: '2026-11-01', hoy: '2026-12-10' };
+  it('una fecha entre desde y hoy (ambos incluidos) se puede cerrar', () => {
+    expect(motivoNoCerrable({ ...base, hasta: '2026-11-01' })).toBeNull();
+    expect(motivoNoCerrable({ ...base, hasta: '2026-11-30' })).toBeNull();
+    expect(motivoNoCerrable({ ...base, hasta: '2026-12-10' })).toBeNull();
+  });
+  it('una fecha inexistente o mal escrita no es válida', () => {
+    for (const hasta of ['', 'x', '2026-02-30', '2026-13-01', '10/12/2026'])
+      expect(motivoNoCerrable({ ...base, hasta }), hasta).toBe('Elige una fecha válida.');
+  });
+  it('antes de desde nombra el primer día posible', () => {
+    expect(motivoNoCerrable({ ...base, hasta: '2026-10-31' })).toBe(
+      'El corte no puede terminar antes del 01/11/2026.',
     );
   });
-  it('tras un cierre es el siguiente, aunque haya pagos atrasados', () => {
-    expect(
-      mesAbierto({ ultimoCerrado: '2026-10-01', liquidacionMasAntigua: '2026-09-10', hoy: '2026-11-15' }),
-    ).toBe('2026-11-01');
+  it('después de hoy no se puede', () => {
+    expect(motivoNoCerrable({ ...base, hasta: '2026-12-11' })).toBe(
+      'El corte no puede terminar en el futuro.',
+    );
   });
-  it('sin cierres, el mes de la liquidación más antigua', () => {
-    expect(mesAbierto({ ultimoCerrado: null, liquidacionMasAntigua: '2026-08-20', hoy: '2026-11-15' })).toBe(
-      '2026-08-01',
+  it('si el periodo empieza después de hoy (ya se cortó hoy) lo explica', () => {
+    expect(motivoNoCerrable({ desde: '2026-12-11', hasta: '2026-12-10', hoy: '2026-12-10' })).toBe(
+      'Ya se cortó hasta hoy; el siguiente periodo empieza el 11/12/2026.',
     );
   });
 });
