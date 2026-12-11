@@ -303,10 +303,10 @@ describe('venta del exhibidor', () => {
     expect(await app((db) => db.select().from(pago))).toHaveLength(1);
   });
 
-  it('la venta liquidada del mes en curso entra en la comisión estimada de la vendedora', async () => {
+  it('la venta liquidada del periodo en curso entra en la comisión estimada de la vendedora', async () => {
     const v = await venta();
     const hoy = hoyMX();
-    const rep = await app((db) => reporteComisiones(db, `${hoy.slice(0, 7)}-01`, { hoy }));
+    const rep = await app((db) => reporteComisiones(db, null, { hoy }));
     const perla = rep.vendedoras.find((x) => x.vendedorId === perlaId)!;
     expect(perla.pedidosDetalle).toMatchObject([
       { pedidoId: v.pedidoId, baseCentavos: PRECIO, montoCentavos: 1800 },

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { conDbUrl } from '@/db/pool';
 import { hoyMX } from '@/domain/fechas';
@@ -78,7 +79,6 @@ async function pedidoDePrueba() {
   return vendedorId;
 }
 
-const ctx = (mes: string) => ({ params: Promise.resolve({ mes }) });
 const bytes = async (r: Response) => new TextDecoder().decode((await r.arrayBuffer()).slice(0, 5));
 
 describe('PDF de deudores', () => {
@@ -116,30 +116,54 @@ describe('PDF de deudores', () => {
 });
 
 describe('PDF de comisiones', () => {
-  const mes = hoyMX().slice(0, 7);
+  const ruta = 'http://localhost/panel/reportes/comisiones/pdf';
+  const importar = async () => (await import('@/app/panel/reportes/comisiones/pdf/route')).GET;
 
   it('sin cookie → 401 JSON', async () => {
-    const { GET } = await import('@/app/panel/reportes/comisiones/[mes]/pdf/route');
-    const res = await GET(new Request('http://localhost/x'), ctx(mes));
+    const res = await (await importar())(new Request(ruta));
     expect(res.status).toBe(401);
   });
 
-  it('con sesión → 200 y nombre con el mes', async () => {
+  it('con sesión y sin corte → 200 del periodo en curso, con las fechas en el nombre', async () => {
     cookieActual = await sesionCompleta();
-    const { GET } = await import('@/app/panel/reportes/comisiones/[mes]/pdf/route');
-    const res = await GET(new Request('http://localhost/x'), ctx(mes));
+    const hoy = hoyMX();
+    const res = await (await importar())(new Request(ruta));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
-    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="comisiones-${mes}.pdf"`);
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="comisiones-${hoy}_${hoy}.pdf"`,
+    );
     expect(res.headers.get('cache-control')).toContain('no-store');
     expect(await bytes(res)).toBe('%PDF-');
   });
 
-  it('mes mal formado → 400; mes sin cierre → 404', async () => {
+  it('con un corte cerrado → 200 con el periodo del corte; el filtro de asociado va en el nombre', async () => {
     cookieActual = await sesionCompleta();
-    const { GET } = await import('@/app/panel/reportes/comisiones/[mes]/pdf/route');
-    expect((await GET(new Request('http://localhost/x'), ctx('2026-13'))).status).toBe(400);
-    expect((await GET(new Request('http://localhost/x'), ctx('2019-01'))).status).toBe(404);
+    const vid = await pedidoDePrueba();
+    const corteId = await app(async (db) => {
+      const r = await db.execute<{ id: string }>(
+        sql`INSERT INTO corte_comision (desde, hasta, admin_id)
+            VALUES ('2026-10-01', '2026-12-10', (SELECT id FROM admin LIMIT 1)) RETURNING id`,
+      );
+      return r.rows[0]!.id;
+    });
+    const GET = await importar();
+    const res = await GET(new Request(`${ruta}?corte=${corteId}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      'attachment; filename="comisiones-2026-10-01_2026-12-10.pdf"',
+    );
+    const f = await GET(new Request(`${ruta}?corte=${corteId}&vendedor=${vid}`));
+    expect(f.headers.get('content-disposition')).toBe(
+      'attachment; filename="comisiones-2026-10-01_2026-12-10-perla-ejemplo.pdf"',
+    );
+  });
+
+  it('corte mal formado → 400; corte que no existe → 404', async () => {
+    cookieActual = await sesionCompleta();
+    const GET = await importar();
+    expect((await GET(new Request(`${ruta}?corte=nada`))).status).toBe(400);
+    expect((await GET(new Request(`${ruta}?corte=${randomUUID()}`))).status).toBe(404);
   });
 });
 

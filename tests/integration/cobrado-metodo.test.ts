@@ -213,7 +213,7 @@ describe('Comisiones: asociados que cobraron sin pedidos comisionables', () => {
     await pagar(a.id, 10000, 'efectivo', '2026-01-11');
     await pagar(b.id, 3000, 'efectivo', '2026-01-12');
     await pagar(b.id, 2000, 'transferencia', '2026-01-13');
-    const rep = await app((db) => reporteComisiones(db, DESDE, { hoy }));
+    const rep = await app((db) => reporteComisiones(db, null, { hoy }));
     expect(rep.vendedoras.map((v) => v.vendedorId)).toEqual([perlaId]);
     expect(rep.vendedoras[0]!.comisionCentavos).toBe(1000);
     const lista = await app((db) => cobradoConNombreEnPeriodo(db, { desde: DESDE, hasta: HASTA }));
@@ -235,7 +235,7 @@ describe('Comisiones: asociados que cobraron sin pedidos comisionables', () => {
     );
     expect(asociadosSinComision(soloRosa, ids).map((x) => x.vendedorId)).toEqual([rosaId]);
     // La comisión no cambia por mostrarla.
-    expect((await app((db) => reporteComisiones(db, DESDE, { hoy }))).totalCentavos).toBe(rep.totalCentavos);
+    expect((await app((db) => reporteComisiones(db, null, { hoy }))).totalCentavos).toBe(rep.totalCentavos);
   });
 });
 

@@ -10,7 +10,7 @@ import { cancelarPedido, crearPedido } from '@/server/pedidos/servicio';
 import { altaPieza } from '@/server/piezas/servicio';
 import { reporteDeudores } from '@/server/reportes/deudores';
 import { resumenDeVendedora } from '@/server/vendedores/resumen';
-import { cerrarMesComisiones } from '@/server/comisiones/servicio';
+import { cerrarCorteComisiones } from '@/server/comisiones/servicio';
 import { crearVendedor } from '@/server/vendedores/servicio';
 import { reiniciarConAdmin, urlApp } from './utilidades';
 
@@ -135,18 +135,15 @@ describe('resumenDeVendedora', () => {
     expect(r.porCobrarCentavos).toBe(60000 + 50000);
     expect(r.pedidosConSaldo).toBe(2);
     expect(r.comisionEnCurso.montoCentavos).toBe(3600);
-    expect(r.comisionEnCurso.mes).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(r.comisionEnCurso.nombre).toBeTruthy();
     expect(r.pendientes).toEqual([]);
 
-    // Cierra el mes en curso (hoy en el mes siguiente): queda pendiente de pago.
-    const mesSig = sumarDias(r.comisionEnCurso.mes, 32).slice(0, 7) + '-01';
-    await app((db) =>
-      cerrarMesComisiones(db, { key: randomUUID(), adminId, mes: r.comisionEnCurso.mes, hoy: mesSig }),
-    );
-    const despues = await app((db) => resumenDeVendedora(db, perlaId, mesSig));
-    expect(despues.pendientes).toMatchObject([{ mes: r.comisionEnCurso.mes, montoCentavos: 3600 }]);
+    // Corta hasta hoy: queda pendiente de pago y el periodo en curso empieza mañana, sin nada por comisionar.
+    await app((db) => cerrarCorteComisiones(db, { key: randomUUID(), adminId, hasta: hoy, hoy }));
+    const despues = await app((db) => resumenDeVendedora(db, perlaId, hoy));
+    expect(despues.pendientes).toMatchObject([{ hasta: hoy, montoCentavos: 3600 }]);
     expect(despues.comisionEnCurso.montoCentavos).toBe(0);
-    const rosa = await app((db) => resumenDeVendedora(db, rosaId, mesSig));
+    const rosa = await app((db) => resumenDeVendedora(db, rosaId, hoy));
     expect(rosa.porCobrarCentavos).toBe(70000);
     expect(rosa.pendientes).toEqual([]);
   });

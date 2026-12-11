@@ -3,6 +3,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { conDbUrl, type Db, type Ejecutor } from '@/db/pool';
 import { pgCode, pgConstraint } from '@/db/errors';
+import { diaSiguiente } from '@/domain/comisiones';
 import { reiniciarConAdmin, urlApp, urlOwner } from './utilidades';
 
 // Plan 5a (0018/0019): cortes, líneas y pagos de comisión; kz_fecha_liquidacion y kz_rotar_acceso_log.
@@ -57,9 +58,13 @@ const nuevoPedido = (o: OpPedido = {}) => {
   );
 };
 
-const nuevoCorte = (mes = '2026-10-01') =>
+const nuevoCorte = (desde = '2026-10-01', hasta = '2026-10-31') =>
   app((db) =>
-    idDe(db, sql`INSERT INTO corte_comision (mes, admin_id) VALUES (${mes}, ${adminId}) RETURNING id`),
+    idDe(
+      db,
+      sql`INSERT INTO corte_comision (desde, hasta, admin_id)
+          VALUES (${desde}::date, ${hasta}::date, ${adminId}) RETURNING id`,
+    ),
   );
 
 type OpLinea = { vendedorId?: string; base?: string; monto?: string };
@@ -91,17 +96,65 @@ describe('comision_linea (0019: comision_linea_validar)', () => {
     expect(await resultado(() => linea(corte, p))).toBe('ok');
     // Un pedido se comisiona una sola vez, aunque sea en otro corte.
     expect(await resultado(() => linea(corte, p))).toBe('comision_linea_pedido_uq');
-    const otro = await nuevoCorte('2026-11-01');
+    const otro = await nuevoCorte('2026-11-01', '2026-11-30');
     expect(await resultado(() => linea(otro, p))).toBe('comision_linea_pedido_uq');
   });
 
-  it('CHECK: el corte es del día 1 y el monto no supera la base', async () => {
-    expect(await resultado(() => nuevoCorte('2026-10-02'))).toBe('corte_comision_mes_inicio');
-    await nuevoCorte();
-    expect(await resultado(() => nuevoCorte())).toBe('corte_comision_mes_uq');
-    const corte = await nuevoCorte('2026-11-01');
+  it('CHECK: el monto no supera la base', async () => {
+    const corte = await nuevoCorte();
     const p = await nuevoPedido();
     expect(await resultado(() => linea(corte, p, { monto: '149.01' }))).toBe('comision_linea_monto');
+  });
+});
+
+describe('corte_comision (0034: periodo por fechas)', () => {
+  const hoyBd = async () =>
+    (await q(sql`SELECT (now() AT TIME ZONE 'America/Mexico_City')::date::text AS f`)).rows[0]!.f as string;
+
+  it('un corte puede juntar varios meses; desde > hasta → corte_comision_periodo', async () => {
+    expect(await resultado(() => nuevoCorte('2026-10-01', '2026-12-10'))).toBe('ok');
+    const otro = await resultado(() => nuevoCorte('2026-12-11', '2026-12-10'));
+    expect(otro).toBe('corte_comision_periodo');
+  });
+
+  it('el primer corte puede empezar cuando sea; un día suelto (desde = hasta) es válido', async () => {
+    expect(await resultado(() => nuevoCorte('2026-03-05', '2026-03-05'))).toBe('ok');
+  });
+
+  it('hueco o traslape con el corte anterior → corte_comision_contiguo; el día siguiente entra', async () => {
+    await nuevoCorte('2026-10-01', '2026-10-31');
+    expect(await resultado(() => nuevoCorte('2026-11-02', '2026-11-30'))).toBe('corte_comision_contiguo');
+    expect(await resultado(() => nuevoCorte('2026-10-31', '2026-11-30'))).toBe('corte_comision_contiguo');
+    expect(await resultado(() => nuevoCorte('2026-10-15', '2026-11-30'))).toBe('corte_comision_contiguo');
+    expect(await resultado(() => nuevoCorte('2026-11-01', '2026-11-30'))).toBe('ok');
+    // El contiguo se mide contra el último, no contra uno anterior.
+    expect(await resultado(() => nuevoCorte('2026-11-01', '2026-12-05'))).toBe('corte_comision_contiguo');
+  });
+
+  it('un corte no llega al futuro (día de México): hoy sí, mañana no; también con el dueño', async () => {
+    const hoy = await hoyBd();
+    expect(await resultado(() => nuevoCorte('2999-01-01', '2999-01-31'))).toBe('corte_comision_futuro');
+    expect(await resultado(() => nuevoCorte(hoy, diaSiguiente(hoy)))).toBe('corte_comision_futuro');
+    expect(
+      await resultado(() =>
+        owner((db) =>
+          db.execute(
+            sql`INSERT INTO corte_comision (desde, hasta, admin_id)
+                VALUES (${diaSiguiente(hoy)}::date, ${diaSiguiente(hoy)}::date, ${adminId})`,
+          ),
+        ),
+      ),
+    ).toBe('corte_comision_futuro');
+    expect(await resultado(() => nuevoCorte(hoy, hoy))).toBe('ok');
+  });
+
+  it('dos inserciones simultáneas con el mismo desde: una entra y la otra choca (el candado las serializa)', async () => {
+    await nuevoCorte('2026-10-01', '2026-10-31');
+    const r = await Promise.all([
+      resultado(() => nuevoCorte('2026-11-01', '2026-11-15')),
+      resultado(() => nuevoCorte('2026-11-01', '2026-11-20')),
+    ]);
+    expect([...r].sort()).toEqual(['corte_comision_contiguo', 'ok']);
   });
 });
 
@@ -153,7 +206,7 @@ describe('cortes y líneas son de solo inserción', () => {
     const corte = await nuevoCorte();
     await linea(corte, await nuevoPedido());
     for (const s of [
-      sql`UPDATE corte_comision SET mes = mes`,
+      sql`UPDATE corte_comision SET hasta = hasta`,
       sql`DELETE FROM corte_comision`,
       sql`UPDATE comision_linea SET monto = monto`,
       sql`DELETE FROM comision_linea`,
