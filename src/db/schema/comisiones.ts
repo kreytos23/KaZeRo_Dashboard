@@ -26,7 +26,13 @@ export const corteComision = pgTable(
   'corte_comision',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    mes: date('mes').notNull(),
+    // Obsoleta desde 0034 (cortes por fecha): ya no se escribe ni se lee; se quita en una migración posterior.
+    mes: date('mes'),
+    // Periodo del corte, ambos días incluidos. Los cortes son contiguos: `desde` es el día siguiente al `hasta`
+    // anterior (trigger corte_comision_contiguo, 0034). Un pedido entra si su fecha de liquidación es ≤ `hasta` y no
+    // estaba comisionado: lo atrasado puede tener fecha anterior a `desde` (C-4).
+    desde: date('desde').notNull(),
+    hasta: date('hasta').notNull(),
     cerradoAt: ts('cerrado_at').notNull().defaultNow(),
     adminId: uuid('admin_id')
       .notNull()
@@ -36,6 +42,8 @@ export const corteComision = pgTable(
     uniqueIndex('corte_comision_mes_uq').on(t.mes),
     index('corte_comision_admin_idx').on(t.adminId),
     check('corte_comision_mes_inicio', sql`extract(day from ${t.mes}) = 1`),
+    uniqueIndex('corte_comision_hasta_uq').on(t.hasta),
+    check('corte_comision_periodo', sql`${t.desde} <= ${t.hasta}`),
   ],
 );
 

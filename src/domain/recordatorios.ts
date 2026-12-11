@@ -1,4 +1,4 @@
-import { MESES, mesCerrable, mesSiguiente, nombreMes } from './comisiones';
+import { MESES, mesSiguiente, motivoNoCerrable } from './comisiones';
 import { diasEntre } from './fechas';
 
 const diaMes = (iso: string) =>
@@ -23,8 +23,18 @@ export function textoReporteDeudores(hoy: string): string {
   return `Próximo reporte de deudores: ${diaMes(fecha)} (en ${dias} días).`;
 }
 
-export function textoCierre(abierto: string, hoy: string): { texto: string; cerrable: boolean } {
-  const nombre = nombreMes(abierto);
-  if (mesCerrable(abierto, hoy)) return { texto: `${nombre} ya se puede cerrar.`, cerrable: true };
-  return { texto: `${nombre} se podrá cerrar desde el ${diaMes(mesSiguiente(abierto))}.`, cerrable: false };
+/** Aviso del inicio: el periodo de comisiones en curso y si ya se puede cortar. */
+export function textoCierre(
+  abierto: { desde: string; hasta: string },
+  hoy: string,
+): { texto: string; cerrable: boolean } {
+  if (motivoNoCerrable({ desde: abierto.desde, hasta: hoy, hoy }))
+    return {
+      texto: `Comisiones: ya se cortó hasta hoy; el siguiente periodo empieza el ${diaMes(abierto.desde)}.`,
+      cerrable: false,
+    };
+  return {
+    texto: `Comisiones en curso desde el ${diaMes(abierto.desde)}: ya se puede cortar.`,
+    cerrable: true,
+  };
 }

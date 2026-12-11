@@ -131,10 +131,10 @@ export default async function FichaVendedor({ params }: { params: Promise<{ id: 
                 {resumen.pedidosConSaldo === 1 ? 'pedido' : 'pedidos'}
               </Link>
               <Link
-                href={`/panel/reportes/comisiones?mes=${resumen.comisionEnCurso.mes.slice(0, 7)}&vendedor=${v.id}`}
+                href={`/panel/reportes/comisiones?vendedor=${v.id}`}
                 className="enlace inline-flex min-h-11 items-center"
               >
-                Comisión estimada de {resumen.comisionEnCurso.nombre}:{' '}
+                Comisión estimada ({resumen.comisionEnCurso.nombre}):{' '}
                 {formatoMXN(resumen.comisionEnCurso.montoCentavos)}
               </Link>
               {resumen.pendientes.length > 0 && (
@@ -142,8 +142,8 @@ export default async function FichaVendedor({ params }: { params: Promise<{ id: 
                   <p className="font-medium">Pagos de comisión pendientes</p>
                   {resumen.pendientes.map((p) => (
                     <Link
-                      key={p.mes}
-                      href={`/panel/reportes/comisiones?mes=${p.mes.slice(0, 7)}&vendedor=${v.id}`}
+                      key={p.corteId}
+                      href={`/panel/reportes/comisiones?corte=${p.corteId}&vendedor=${v.id}`}
                       className="enlace inline-flex min-h-11 items-center"
                     >
                       {p.nombre}: {formatoMXN(p.montoCentavos)}

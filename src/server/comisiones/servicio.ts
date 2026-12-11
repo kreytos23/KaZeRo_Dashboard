@@ -2,59 +2,62 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { pgConstraint } from '@/db/errors';
 import type { Ejecutor } from '@/db/pool';
 import { comisionLinea, corteComision, metodoPagoComision, pagoComision, vendedor } from '@/db/schema';
-import { comisionCentavos, finDeMes, mesCerrable, nombreMes } from '@/domain/comisiones';
+import { comisionCentavos, motivoNoCerrable, nombrePeriodo } from '@/domain/comisiones';
 import { centavosANumeric, numericACentavos } from '@/domain/dinero';
-import { hoyMX, parsearFechaISO } from '@/domain/fechas';
+import { fechaCorta, hoyMX, parsearFechaISO } from '@/domain/fechas';
 import { ErrorNegocio, conErroresDeNegocio } from '@/server/errores';
 import { conIdempotencia } from '@/server/idempotencia';
 import { validarFecha } from '@/server/pedidos/servicio';
-import { calcularMesAbierto, consultaElegibles, mensajeNoTerminado } from './lecturas';
+import { calcularPeriodoAbierto, consultaElegibles } from './lecturas';
 
-/** Mes del corte y nombre de la vendedora en una sola lectura (`nombre` nulo si la vendedora no existe). */
+/** Periodo del corte y nombre de la vendedora en una sola lectura (`nombre` nulo si la vendedora no existe). */
 async function corteYVendedora(db: Ejecutor, corteId: string, vendedorId: string) {
   const [r] = await db
-    .select({ mes: corteComision.mes, nombre: vendedor.nombre })
+    .select({ desde: corteComision.desde, hasta: corteComision.hasta, nombre: vendedor.nombre })
     .from(corteComision)
     .leftJoin(vendedor, eq(vendedor.id, vendedorId))
     .where(eq(corteComision.id, corteId));
   return r;
 }
 
-const yaPagado = (nombre: string, mes: string) =>
-  new ErrorNegocio('ya_pagado', `La comisión de ${nombre} de ${nombreMes(mes)} ya está pagada.`);
+const yaPagado = (nombre: string, c: { desde: string; hasta: string }) =>
+  new ErrorNegocio(
+    'ya_pagado',
+    `La comisión de ${nombre} del corte ${nombrePeriodo(c.desde, c.hasta)} ya está pagada.`,
+  );
 
 /**
- * Cierra el mes `mes`: congela en `comision_linea` los pedidos liquidados hasta su último día (D-2, D-3). Un
- * candado consultivo serializa los cierres; los pedidos van FOR UPDATE y `comision_linea_pedido_uq` impide
- * comisionar dos veces. `hoy` solo se pasa en pruebas.
+ * Cierra un corte «hasta» la fecha `hasta` (D-2, D-3): empieza el día siguiente al corte anterior y congela en
+ * `comision_linea` los pedidos liquidados sin comisionar con fecha de liquidación ≤ `hasta` (los atrasados, de
+ * antes del periodo, también). Un candado consultivo serializa los cierres; los pedidos van FOR UPDATE y
+ * `comision_linea_pedido_uq` impide comisionar dos veces. `hoy` solo se pasa en pruebas.
  */
-export async function cerrarMesComisiones(
+export async function cerrarCorteComisiones(
   db: Ejecutor,
-  d: { key: string; adminId: string; mes: string; hoy?: string },
-): Promise<{ mes: string; corteId: string; numPedidos: number; totalCentavos: number }> {
-  if (!/^\d{4}-\d{2}-01$/.test(d.mes) || !parsearFechaISO(d.mes))
-    throw new ErrorNegocio('dato_invalido', 'El mes no es válido.', 'mes');
+  d: { key: string; adminId: string; hasta: string; hoy?: string },
+): Promise<{ corteId: string; desde: string; hasta: string; numPedidos: number; totalCentavos: number }> {
+  if (!parsearFechaISO(d.hasta)) throw new ErrorNegocio('dato_invalido', 'Elige una fecha válida.', 'hasta');
   return conErroresDeNegocio(() =>
     db.transaction((tx) =>
       conIdempotencia(
         tx,
-        { key: d.key, adminId: d.adminId, operacion: 'cerrarMesComisiones', payload: { mes: d.mes } },
+        { key: d.key, adminId: d.adminId, operacion: 'cerrarCorteComisiones', payload: { hasta: d.hasta } },
         async () => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kz_cierre_comisiones'))`);
           const hoy = d.hoy ?? hoyMX();
-          const yaCerrado = await tx
-            .select({ id: corteComision.id })
-            .from(corteComision)
-            .where(eq(corteComision.mes, d.mes));
-          if (yaCerrado.length) throw new ErrorNegocio('ya_cerrado', `${nombreMes(d.mes)} ya se cerró.`);
-          const abierto = await calcularMesAbierto(tx, hoy);
-          if (d.mes !== abierto)
-            throw new ErrorNegocio('mes_fuera_de_orden', `Primero cierra ${nombreMes(abierto)}.`);
-          if (!mesCerrable(d.mes, hoy)) throw new ErrorNegocio('mes_no_terminado', mensajeNoTerminado(d.mes));
-          const filas = await consultaElegibles(tx, finDeMes(d.mes), { bloquear: true });
+          const { desde } = await calcularPeriodoAbierto(tx, hoy);
+          const motivo = motivoNoCerrable({ desde, hasta: d.hasta, hoy });
+          if (motivo) throw new ErrorNegocio('fecha_invalida', motivo, 'hasta');
+          const filas = await consultaElegibles(tx, d.hasta, { bloquear: true });
+          if (!filas.length)
+            throw new ErrorNegocio(
+              'sin_pedidos',
+              `No hay pedidos liquidados por comisionar hasta el ${fechaCorta(d.hasta)}.`,
+              'hasta',
+            );
           const [corte] = await tx
             .insert(corteComision)
-            .values({ mes: d.mes, adminId: d.adminId })
+            .values({ desde, hasta: d.hasta, adminId: d.adminId })
             .returning({ id: corteComision.id });
           const lineas = filas.map((f) => ({
             corteId: corte!.id,
@@ -65,10 +68,11 @@ export async function cerrarMesComisiones(
             pct: f.comisionPct,
             monto: centavosANumeric(comisionCentavos(numericACentavos(f.total), f.comisionPct)),
           }));
-          if (lineas.length) await tx.insert(comisionLinea).values(lineas);
+          await tx.insert(comisionLinea).values(lineas);
           return {
-            mes: d.mes,
             corteId: corte!.id,
+            desde,
+            hasta: d.hasta,
             numPedidos: lineas.length,
             totalCentavos: lineas.reduce((s, l) => s + numericACentavos(l.monto), 0),
           };
@@ -107,7 +111,7 @@ export async function registrarPagoComision(
         async () => {
           const fecha = fechaPago ?? hoyMX();
           const corte = await corteYVendedora(tx, d.corteId, d.vendedorId);
-          if (!corte) throw new ErrorNegocio('no_encontrado', 'Ese mes no tiene cierre.');
+          if (!corte) throw new ErrorNegocio('no_encontrado', 'Ese corte no existe.');
           if (!corte.nombre) throw new ErrorNegocio('no_encontrado', 'El asociado no existe.');
           const [suma] = await tx
             .select({ total: sql<string>`coalesce(sum(${comisionLinea.monto}), 0)::text` })
@@ -117,7 +121,7 @@ export async function registrarPagoComision(
           if (monto === 0)
             throw new ErrorNegocio(
               'sin_comision',
-              `${corte.nombre} no tiene comisión en ${nombreMes(corte.mes)}.`,
+              `${corte.nombre} no tiene comisión en el corte ${nombrePeriodo(corte.desde, corte.hasta)}.`,
             );
           const [vigente] = await tx
             .select({ id: pagoComision.id })
@@ -129,7 +133,7 @@ export async function registrarPagoComision(
                 isNull(pagoComision.anuladoAt),
               ),
             );
-          if (vigente) throw yaPagado(corte.nombre, corte.mes);
+          if (vigente) throw yaPagado(corte.nombre, corte);
           const [pago] = await tx
             .insert(pagoComision)
             .values({
@@ -151,7 +155,7 @@ export async function registrarPagoComision(
     if (pgConstraint(e) !== 'pago_comision_vigente_uq') throw e;
     const r = await corteYVendedora(db, d.corteId, d.vendedorId);
     if (!r?.nombre) throw e;
-    throw yaPagado(r.nombre, r.mes);
+    throw yaPagado(r.nombre, r);
   });
 }
 

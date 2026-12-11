@@ -3,11 +3,9 @@ import type { Ejecutor } from '@/db/pool';
 import { cliente, comisionLinea, corteComision, pagoComision, pedido, vendedor } from '@/db/schema';
 import {
   comisionCentavos,
-  finDeMes,
-  mesAbierto,
-  mesCerrable,
-  mesSiguiente,
-  nombreMes,
+  motivoNoCerrable,
+  nombrePeriodo,
+  periodoAbierto,
   resumenPorVendedora,
   type EstadoPagoComision,
   type ResumenVendedora,
@@ -16,7 +14,7 @@ import { numericACentavos } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { ErrorNegocio } from '@/server/errores';
 
-/** Una línea de comisión solo nace al cerrar el mes y no se borra. */
+/** Una línea de comisión solo nace al cerrar un corte y no se borra. */
 export async function tieneComisionCerrada(db: Ejecutor, pedidoId: string) {
   const [l] = await db
     .select({ id: comisionLinea.id })
@@ -54,9 +52,11 @@ export interface VendedoraComision extends ResumenVendedora {
 }
 
 export interface ReporteComisiones {
-  mes: string;
+  /** Periodo del reporte, ambos días incluidos (el en curso llega hasta hoy). */
+  desde: string;
+  hasta: string;
   nombre: string;
-  /** Id del corte (solo mes cerrado): lo necesita el formulario de pago. */
+  /** Id del corte (solo corte cerrado): lo necesita el formulario de pago. */
   corteId: string | null;
   cerrado: boolean;
   cerradoAt: string | null;
@@ -67,8 +67,9 @@ export interface ReporteComisiones {
   numPedidos: number;
 }
 
-export const mensajeNoTerminado = (mes: string) =>
-  `${nombreMes(mes)} termina el ${fechaCorta(finDeMes(mes))}; podrás cerrarlo desde el ${fechaCorta(mesSiguiente(mes))}.`;
+/** Nombre de un periodo en curso: si ya se cortó hoy (`desde` > `hasta`) solo se sabe desde cuándo empieza. */
+const nombreEnCurso = (p: { desde: string; hasta: string }) =>
+  p.desde > p.hasta ? `Desde el ${fechaCorta(p.desde)}` : nombrePeriodo(p.desde, p.hasta);
 
 interface Elegible {
   pedidoId: string;
@@ -81,10 +82,10 @@ interface Elegible {
   fechaLiquidacion: string;
 }
 
-/** Pedidos liquidados sin comisionar cuya fecha de liquidación (D-3) cae hasta `finMes`. */
+/** Pedidos liquidados sin comisionar cuya fecha de liquidación (D-3) es `hasta` o anterior (los atrasados también). */
 export async function consultaElegibles(
   tx: Ejecutor,
-  finMes: string,
+  hasta: string,
   o: { bloquear: boolean; vendedorId?: string },
 ): Promise<Elegible[]> {
   const r = await tx.execute<{
@@ -105,7 +106,7 @@ export async function consultaElegibles(
       CROSS JOIN LATERAL (SELECT kz_fecha_liquidacion(p.id) AS f) liq
      WHERE p.estado = 'liquidado'
        AND NOT EXISTS (SELECT 1 FROM comision_linea l WHERE l.pedido_id = p.id)
-       AND liq.f <= ${finMes}::date
+       AND liq.f <= ${hasta}::date
        ${o.vendedorId ? sql`AND p.vendedor_id = ${o.vendedorId}` : sql``}
      ORDER BY p.id
      ${o.bloquear ? sql`FOR UPDATE OF p` : sql``}`);
@@ -121,33 +122,44 @@ export async function consultaElegibles(
   }));
 }
 
-/** D-2: el mes en curso es el siguiente al último cierre; sin cierres, el de la liquidación más antigua. */
-export async function calcularMesAbierto(tx: Ejecutor, hoy: string): Promise<string> {
-  const [c] = (await tx.execute<{ m: string | null }>(sql`SELECT max(mes)::text AS m FROM corte_comision`))
+/** D-2: el periodo en curso empieza el día siguiente al último corte y llega hasta hoy. */
+export async function calcularPeriodoAbierto(
+  tx: Ejecutor,
+  hoy: string,
+): Promise<{ desde: string; hasta: string }> {
+  const [c] = (await tx.execute<{ h: string | null }>(sql`SELECT max(hasta)::text AS h FROM corte_comision`))
     .rows;
-  const ultimoCerrado = c?.m ?? null;
+  const ultimoHasta = c?.h ?? null;
   let liquidacionMasAntigua: string | null = null;
-  if (!ultimoCerrado) {
+  if (!ultimoHasta) {
     const [l] = (
       await tx.execute<{ f: string | null }>(sql`
         SELECT min(kz_fecha_liquidacion(p.id))::text AS f FROM pedido p WHERE p.estado = 'liquidado'`)
     ).rows;
     liquidacionMasAntigua = l?.f ?? null;
   }
-  return mesAbierto({ ultimoCerrado, liquidacionMasAntigua, hoy });
+  return periodoAbierto({ ultimoHasta, liquidacionMasAntigua, hoy });
 }
 
-export async function mesesComisiones(
+export async function cortesComisiones(
   db: Ejecutor,
   hoy: string = hoyMX(),
-): Promise<{ abierto: string; cerrados: { mes: string; cerradoAt: string }[] }> {
+): Promise<{
+  abierto: { desde: string; hasta: string };
+  cerrados: { id: string; desde: string; hasta: string; cerradoAt: string }[];
+}> {
   const cortes = await db
-    .select({ mes: corteComision.mes, cerradoAt: corteComision.cerradoAt })
+    .select({
+      id: corteComision.id,
+      desde: corteComision.desde,
+      hasta: corteComision.hasta,
+      cerradoAt: corteComision.cerradoAt,
+    })
     .from(corteComision)
-    .orderBy(desc(corteComision.mes));
+    .orderBy(desc(corteComision.hasta));
   return {
-    abierto: await calcularMesAbierto(db, hoy),
-    cerrados: cortes.map((c) => ({ mes: c.mes, cerradoAt: c.cerradoAt.toISOString() })),
+    abierto: await calcularPeriodoAbierto(db, hoy),
+    cerrados: cortes.map((c) => ({ ...c, cerradoAt: c.cerradoAt.toISOString() })),
   };
 }
 
@@ -177,18 +189,21 @@ function armar(
   });
 }
 
-/** Mes en curso: en vivo con el % actual (estimado). Mes cerrado: las líneas congeladas y el pago vigente. */
+/**
+ * `corteId` null = periodo en curso: en vivo con el % actual (estimado). Con id: ese corte cerrado, con sus líneas
+ * congeladas y el pago vigente. `abierto` evita recalcular el periodo en curso si quien llama ya lo tiene.
+ */
 export async function reporteComisiones(
   db: Ejecutor,
-  mes: string,
-  o: { vendedorId?: string; hoy?: string; abierto?: string } = {},
+  corteId: string | null,
+  o: { vendedorId?: string; hoy?: string; abierto?: { desde: string; hasta: string } } = {},
 ): Promise<ReporteComisiones> {
   const hoy = o.hoy ?? hoyMX();
-  // El mes abierto no puede tener corte: se evita la consulta.
-  const [corte] =
-    o.abierto === mes ? [] : await db.select().from(corteComision).where(eq(corteComision.mes, mes));
+  const [corte] = corteId ? await db.select().from(corteComision).where(eq(corteComision.id, corteId)) : [];
+  if (corteId && !corte) throw new ErrorNegocio('no_encontrado', 'Ese corte no existe.');
   let detalle: PedidoComisionable[];
   const pagos = new Map<string, PagoComisionVista>();
+  const abierto = corte ? null : (o.abierto ?? (await calcularPeriodoAbierto(db, hoy)));
   if (corte) {
     const lineas = await db
       .select({
@@ -237,9 +252,7 @@ export async function reporteComisiones(
         montoCentavos: numericACentavos(p.monto),
       });
   } else {
-    if (mes !== (o.abierto ?? (await calcularMesAbierto(db, hoy))))
-      throw new ErrorNegocio('no_encontrado', 'Ese mes no tiene cierre.');
-    const filas = await consultaElegibles(db, finDeMes(mes), { bloquear: false, vendedorId: o.vendedorId });
+    const filas = await consultaElegibles(db, abierto!.hasta, { bloquear: false, vendedorId: o.vendedorId });
     detalle = filas.map((f) => ({
       pedidoId: f.pedidoId,
       folio: f.folio,
@@ -271,15 +284,17 @@ export async function reporteComisiones(
       estadoPago: corte ? 'sin_comision' : 'estimado',
     });
   }
-  const cerrable = !corte && mesCerrable(mes, hoy);
+  const periodo = corte ?? abierto!;
+  const motivo = corte ? null : motivoNoCerrable({ desde: periodo.desde, hasta: periodo.hasta, hoy });
   return {
-    mes,
-    nombre: nombreMes(mes),
+    desde: periodo.desde,
+    hasta: periodo.hasta,
+    nombre: corte ? nombrePeriodo(corte.desde, corte.hasta) : nombreEnCurso(periodo),
     corteId: corte?.id ?? null,
     cerrado: !!corte,
     cerradoAt: corte ? corte.cerradoAt.toISOString() : null,
-    cerrable,
-    motivoNoCerrable: corte || cerrable ? null : mensajeNoTerminado(mes),
+    cerrable: !corte && !motivo,
+    motivoNoCerrable: motivo,
     vendedoras,
     totalCentavos: vendedoras.reduce((s, v) => s + v.comisionCentavos, 0),
     numPedidos: vendedoras.reduce((s, v) => s + v.pedidos, 0),
@@ -291,27 +306,40 @@ export async function comisionesPendientes(
   db: Ejecutor,
   vendedorId?: string,
 ): Promise<
-  { mes: string; nombre: string; vendedorId: string; vendedorNombre: string; montoCentavos: number }[]
+  {
+    corteId: string;
+    desde: string;
+    hasta: string;
+    nombre: string;
+    vendedorId: string;
+    vendedorNombre: string;
+    montoCentavos: number;
+  }[]
 > {
   const r = await db.execute<{
-    mes: string;
+    corte_id: string;
+    desde: string;
+    hasta: string;
     vendedor_id: string;
     vendedor_nombre: string;
     monto: string;
   }>(sql`
-    SELECT c.mes::text AS mes, l.vendedor_id, v.nombre AS vendedor_nombre, sum(l.monto)::text AS monto
+    SELECT c.id AS corte_id, c.desde::text AS desde, c.hasta::text AS hasta, l.vendedor_id,
+           v.nombre AS vendedor_nombre, sum(l.monto)::text AS monto
       FROM corte_comision c
       JOIN comision_linea l ON l.corte_id = c.id
       JOIN vendedor v ON v.id = l.vendedor_id
      WHERE (${vendedorId ?? null}::uuid IS NULL OR l.vendedor_id = ${vendedorId ?? null}::uuid)
        AND NOT EXISTS (SELECT 1 FROM pago_comision p
                         WHERE p.corte_id = c.id AND p.vendedor_id = l.vendedor_id AND p.anulado_at IS NULL)
-     GROUP BY c.mes, l.vendedor_id, v.nombre
+     GROUP BY c.id, c.desde, c.hasta, l.vendedor_id, v.nombre
     HAVING sum(l.monto) > 0
-     ORDER BY c.mes, v.nombre`);
+     ORDER BY c.hasta, v.nombre`);
   return r.rows.map((x) => ({
-    mes: x.mes,
-    nombre: nombreMes(x.mes),
+    corteId: x.corte_id,
+    desde: x.desde,
+    hasta: x.hasta,
+    nombre: nombrePeriodo(x.desde, x.hasta),
     vendedorId: x.vendedor_id,
     vendedorNombre: x.vendedor_nombre,
     montoCentavos: numericACentavos(x.monto),

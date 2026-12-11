@@ -7,33 +7,39 @@ import type { EstadoAccion } from '@/features/ui/estado';
 import { ejecutarAccion, texto, uuidDe } from '@/server/acciones';
 import { requerirSesion } from '@/server/auth/sesion-actual';
 import { ErrorNegocio } from '@/server/errores';
-import { anularPagoComision, cerrarMesComisiones, registrarPagoComision } from '@/server/comisiones/servicio';
+import {
+  anularPagoComision,
+  cerrarCorteComisiones,
+  registrarPagoComision,
+} from '@/server/comisiones/servicio';
 
 function refrescar() {
   revalidatePath('/panel/reportes/comisiones');
   revalidatePath('/panel/vendedores/[id]', 'page');
 }
 
-/** Vuelve al mes y la vendedora que la usuaria estaba viendo, con el aviso de éxito (el formulario se desmonta). */
-function volver(fd: FormData, aviso: 'cerrado' | 'pagado' | 'deshecho'): never {
-  const q = new URLSearchParams({ mes: texto(fd, 'mes').slice(0, 7), aviso });
+/** Vuelve al corte (vacío = en curso) y la vendedora que la usuaria estaba viendo, con el aviso de éxito. */
+function volver(fd: FormData, aviso: 'cerrado' | 'pagado' | 'deshecho', corteId?: string): never {
+  const q = new URLSearchParams({ aviso });
+  const corte = corteId ?? texto(fd, 'corte').slice(0, 36);
+  if (corte) q.set('corte', corte);
   const vendedor = texto(fd, 'vendedor');
   if (vendedor) q.set('vendedor', vendedor);
   redirect(`/panel/reportes/comisiones?${q}`);
 }
 
-export async function accionCerrarMes(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+export async function accionCerrarCorte(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
   const { adminId } = await requerirSesion();
   return ejecutarAccion(async () => {
     // Irreversible: la casilla `required` no basta, un POST directo la saltaría.
     if (texto(fd, 'confirmo') !== 'on')
       throw new ErrorNegocio('confirmacion', 'Marca la casilla para confirmar el cierre.');
     // Nunca se pasa `hoy`: el servicio usa la fecha real del servidor.
-    await conDb((db) =>
-      cerrarMesComisiones(db, { key: uuidDe(fd, 'key'), adminId, mes: texto(fd, 'mes').slice(0, 10) }),
+    const r = await conDb((db) =>
+      cerrarCorteComisiones(db, { key: uuidDe(fd, 'key'), adminId, hasta: texto(fd, 'hasta').slice(0, 10) }),
     );
     refrescar();
-    volver(fd, 'cerrado');
+    volver(fd, 'cerrado', r.corteId);
   });
 }
 

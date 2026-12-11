@@ -6,7 +6,7 @@ import { traducirErrorPg } from '@/server/errores';
 import { pago, vPedido } from '@/db/schema';
 import { crearCliente } from '@/server/clientes/servicio';
 import { consultaElegibles } from '@/server/comisiones/lecturas';
-import { cerrarMesComisiones } from '@/server/comisiones/servicio';
+import { cerrarCorteComisiones } from '@/server/comisiones/servicio';
 import { registrarEntregaExhibidor, registrarVentaExhibidor } from '@/server/exhibidores/dinero';
 import { historialDineroExhibidor, porEntregarCentavos } from '@/server/exhibidores/lecturas-dinero';
 import { crearExhibidor, enviarPiezas } from '@/server/exhibidores/servicio';
@@ -343,11 +343,11 @@ describe('P-5: deshacer un pago', () => {
     });
   });
 
-  it('comisión de un mes cerrado: la línea no cambia y al volver a liquidarse no se comisiona otra vez', async () => {
+  it('comisión de un corte cerrado: la línea no cambia y al volver a liquidarse no se comisiona otra vez', async () => {
     const p = await pedidoCon(['AN13'], { fecha: '2026-01-10' });
     const pg = await pagar(p.id, 10000, { fecha: '2026-01-10' });
     const enero = await app((db) =>
-      cerrarMesComisiones(db, { key: randomUUID(), adminId, mes: '2026-01-01', hoy: '2026-10-28' }),
+      cerrarCorteComisiones(db, { key: randomUUID(), adminId, hasta: '2026-01-31', hoy: '2026-10-28' }),
     );
     expect(enero.numPedidos).toBe(1);
     const linea = async () =>
@@ -362,10 +362,15 @@ describe('P-5: deshacer un pago', () => {
     await pagar(p.id, 10000, { fecha: '2026-02-05' });
     expect(await ficha(p.id)).toMatchObject({ estado: 'liquidado' });
     expect(await app((db) => consultaElegibles(db, '2026-02-28', { bloquear: false }))).toEqual([]);
-    const febrero = await app((db) =>
-      cerrarMesComisiones(db, { key: randomUUID(), adminId, mes: '2026-02-01', hoy: '2026-10-28' }),
-    );
-    expect(febrero.numPedidos).toBe(0);
+    // Ya estaba comisionado en el corte de enero: el siguiente no lo toma (no hay nada por comisionar).
+    await expect(
+      app((db) =>
+        cerrarCorteComisiones(db, { key: randomUUID(), adminId, hasta: '2026-02-28', hoy: '2026-10-28' }),
+      ),
+    ).rejects.toMatchObject({
+      codigo: 'sin_pedidos',
+      message: 'No hay pedidos liquidados por comisionar hasta el 28/02/2026.',
+    });
     expect(await linea()).toEqual(antes);
   });
 
@@ -574,7 +579,7 @@ describe('auditoría: un pedido reabierto no rompe lo que ya pasó', () => {
     const p = await pedidoCon([codigo], { fecha: '2026-01-10' });
     const pg = await pagar(p.id, 10000, { fecha: '2026-01-10' });
     await app((db) =>
-      cerrarMesComisiones(db, { key: randomUUID(), adminId, mes: '2026-01-01', hoy: '2026-10-28' }),
+      cerrarCorteComisiones(db, { key: randomUUID(), adminId, hasta: '2026-01-31', hoy: '2026-10-28' }),
     );
     await anular(pg.pagoId);
     return p;

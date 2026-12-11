@@ -12,24 +12,24 @@ const { pdfComisiones, pdfDeudores, pdfExhibidores } = await import('@/server/pd
 
 describe('texto de cierre', () => {
   it('muestra el día en hora de México: un cierre a las 02:00 UTC cae el día anterior', () => {
-    expect(textoCierre('2026-12-02T02:00:00.000Z')).toBe(`Mes cerrado el ${fechaCorta('2026-12-01')}`);
-    expect(textoCierre('2026-12-02T10:00:00.000Z')).toBe(`Mes cerrado el ${fechaCorta('2026-12-02')}`);
-    expect(textoCierre(null)).toBe('Mes cerrado');
+    expect(textoCierre('2026-12-02T02:00:00.000Z')).toBe(`Corte cerrado el ${fechaCorta('2026-12-01')}`);
+    expect(textoCierre('2026-12-02T10:00:00.000Z')).toBe(`Corte cerrado el ${fechaCorta('2026-12-02')}`);
+    expect(textoCierre(null)).toBe('Corte cerrado');
   });
 });
 
 describe('nombres de archivo', () => {
   it('sin vendedora', () => {
     expect(nombreArchivoDeudores('2026-11-12')).toBe('deudores-2026-11-12.pdf');
-    expect(nombreArchivoComisiones('2026-11')).toBe('comisiones-2026-11.pdf');
+    expect(nombreArchivoComisiones('2026-10-01', '2026-12-10')).toBe('comisiones-2026-10-01_2026-12-10.pdf');
     expect(nombreArchivoDeudores('2026-11-12', null)).toBe('deudores-2026-11-12.pdf');
   });
   it('con vendedora: minúsculas, sin acentos ni ñ, solo [a-z0-9-]', () => {
     expect(nombreArchivoDeudores('2026-11-12', 'Perla Ejemplo')).toBe(
       'deudores-2026-11-12-perla-ejemplo.pdf',
     );
-    expect(nombreArchivoComisiones('2026-11', 'María Ñandú  Pérez!')).toBe(
-      'comisiones-2026-11-maria-nandu-perez.pdf',
+    expect(nombreArchivoComisiones('2026-10-01', '2026-12-10', 'María Ñandú  Pérez!')).toBe(
+      'comisiones-2026-10-01_2026-12-10-maria-nandu-perez.pdf',
     );
   });
   it('el slug se corta a 40 caracteres', () => {
@@ -93,11 +93,12 @@ describe('PDF', () => {
     expect(cabecera(bytes)).toBe('%PDF-');
   });
 
-  it('comisiones: bytes de un PDF (mes cerrado y pagado)', async () => {
+  it('comisiones: bytes de un PDF (corte cerrado y pagado)', async () => {
     const r: ReporteComisiones = {
-      mes: '2026-11-01',
+      desde: '2026-11-01',
+      hasta: '2026-12-10',
       corteId: 'corte-1',
-      nombre: 'Noviembre 2026',
+      nombre: '1 nov – 10 dic 2026',
       cerrado: true,
       cerradoAt: '2026-12-02T10:00:00.000Z',
       cerrable: false,
@@ -154,7 +155,7 @@ describe('PDF', () => {
 describe('acceso a las rutas de PDF', () => {
   it.each([
     '/panel/reportes/deudores/pdf',
-    '/panel/reportes/comisiones/2026-11/pdf',
+    '/panel/reportes/comisiones/pdf',
     '/panel/reportes/exhibidores/pdf',
   ])('%s exige sesión y no se cachea', (ruta) => {
     expect(decidirAcceso(ruta, false)).toBe('redirigir_login');

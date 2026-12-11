@@ -26,16 +26,19 @@ describe('textoReporteDeudores', () => {
 });
 
 describe('textoCierre', () => {
-  it('mes en curso aún no cerrable', () => {
-    expect(textoCierre('2026-10-01', '2026-10-27')).toEqual({
-      texto: 'Octubre 2026 se podrá cerrar desde el 1 de noviembre.',
-      cerrable: false,
+  it('periodo en curso: se puede cortar hasta hoy', () => {
+    expect(textoCierre({ desde: '2026-10-01', hasta: '2026-10-27' }, '2026-10-27')).toEqual({
+      texto: 'Comisiones en curso desde el 1 de octubre: ya se puede cortar.',
+      cerrable: true,
     });
   });
-  it('mes ya cerrable', () => {
-    expect(textoCierre('2026-09-01', '2026-10-27')).toEqual({
-      texto: 'Septiembre 2026 ya se puede cerrar.',
-      cerrable: true,
+  it('el mismo día del corte anterior todavía se puede cortar', () => {
+    expect(textoCierre({ desde: '2026-10-27', hasta: '2026-10-27' }, '2026-10-27').cerrable).toBe(true);
+  });
+  it('si ya se cortó hoy, avisa desde cuándo empieza el siguiente', () => {
+    expect(textoCierre({ desde: '2026-10-28', hasta: '2026-10-27' }, '2026-10-27')).toEqual({
+      texto: 'Comisiones: ya se cortó hasta hoy; el siguiente periodo empieza el 28 de octubre.',
+      cerrable: false,
     });
   });
 });

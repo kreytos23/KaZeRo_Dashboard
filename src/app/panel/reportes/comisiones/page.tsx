@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { conDbLectura } from '@/db/client';
 import { COBRADO_VACIO, asociadosSinComision } from '@/domain/cobrado-metodo';
-import { finDeMes, mesDeUrl, nombreMes } from '@/domain/comisiones';
+import { nombrePeriodo } from '@/domain/comisiones';
 import { formatoMXN, porcentajeLegible } from '@/domain/dinero';
 import { fechaCorta, hoyMX } from '@/domain/fechas';
 import { formatoFolio } from '@/domain/pedidos';
@@ -13,18 +13,18 @@ import { EtiquetaEstado } from '@/features/ui/EtiquetaEstado';
 import { vistaEstadoPago } from '@/features/ui/estado-visual';
 import { uuidOpcional } from '@/server/acciones';
 import { requerirSesion } from '@/server/auth/sesion-actual';
-import { mesesComisiones, reporteComisiones } from '@/server/comisiones/lecturas';
+import { cortesComisiones, reporteComisiones } from '@/server/comisiones/lecturas';
 import { ErrorNegocio } from '@/server/errores';
 import { cobradoConNombreEnPeriodo } from '@/server/reportes/cobrado-metodo';
 import { listarVendedores } from '@/server/vendedores/servicio';
 import { ETIQUETA_METODO, textoCobrado } from '../../pedidos/etiquetas';
 import { SelectorVendedora } from '../SelectorVendedora';
-import { FormCerrarMes, FormRegistrarPagoComision, PagoRegistrado } from './FormsComisiones';
+import { FormCerrarCorte, FormRegistrarPagoComision, PagoRegistrado } from './FormsComisiones';
 
 export const metadata = { title: 'Comisiones' };
 
 const AVISOS = new Map([
-  ['cerrado', 'Mes cerrado: los pedidos y montos quedaron congelados.'],
+  ['cerrado', 'Corte cerrado: los pedidos y montos quedaron congelados.'],
   ['pagado', 'Pago registrado.'],
   ['deshecho', 'Pago deshecho.'],
 ]);
@@ -39,28 +39,28 @@ export default async function Comisiones({
   const sp = await searchParams;
   const vendedorId = uuidOpcional(typeof sp.vendedor === 'string' ? sp.vendedor : null) ?? '';
   const hoy = hoyMX();
-  // El reporte completo (no filtrado): el cierre y su confirmación siempre hablan de todo el mes.
-  const { meses, vendedores, mes, r, cobradoLista } = await conDbLectura(async (db) => {
-    const meses = await mesesComisiones(db, hoy);
-    const mes = mesDeUrl(typeof sp.mes === 'string' ? sp.mes : null) ?? meses.abierto;
-    // Vista adicional: lo cobrado en el mes por método (no toca la comisión).
-    const [vendedores, r, cobradoLista] = await Promise.all([
+  const corteId = uuidOpcional(typeof sp.corte === 'string' ? sp.corte : null);
+  // El reporte completo (no filtrado): el cierre y su confirmación siempre hablan de todo el periodo.
+  const { cortes, vendedores, r, cobradoLista } = await conDbLectura(async (db) => {
+    const cortes = await cortesComisiones(db, hoy);
+    // Vista adicional: lo cobrado en el periodo por método (no toca la comisión).
+    const r = await reporteComisiones(db, corteId, { hoy, abierto: cortes.abierto });
+    const [vendedores, cobradoLista] = await Promise.all([
       listarVendedores(db),
-      reporteComisiones(db, mes, { hoy, abierto: meses.abierto }),
       cobradoConNombreEnPeriodo(db, {
-        desde: mes,
-        hasta: finDeMes(mes),
+        desde: r.desde,
+        hasta: r.hasta,
         vendedorId: vendedorId || undefined,
       }),
     ]);
-    return { meses, vendedores, mes, r, cobradoLista };
+    return { cortes, vendedores, r, cobradoLista };
   }).catch((e: unknown) => {
     if (e instanceof ErrorNegocio && e.codigo === 'no_encontrado') notFound();
     throw e;
   });
   const vendedoras = vendedorId ? r.vendedoras.filter((x) => x.vendedorId === vendedorId) : r.vendedoras;
   const cobrado = new Map(cobradoLista.map((a) => [a.vendedorId, a.cobrado]));
-  // Cobraron en el mes sin pedidos comisionables: no tienen tarjeta de comisión, pero su efectivo también cuenta.
+  // Cobraron en el periodo sin pedidos comisionables: no tienen tarjeta de comisión, pero su efectivo también cuenta.
   // La consulta ya viene filtrada por asociado.
   const soloCobro = asociadosSinComision(
     cobradoLista,
@@ -68,16 +68,20 @@ export default async function Comisiones({
   );
   const totalCentavos = vendedoras.reduce((s, x) => s + x.comisionCentavos, 0);
   const numPedidos = vendedoras.reduce((s, x) => s + x.pedidos, 0);
-  const opcionesMes = [
-    { valor: meses.abierto.slice(0, 7), texto: `${nombreMes(meses.abierto)} (en curso)` },
-    ...meses.cerrados.map((c) => ({
-      valor: c.mes.slice(0, 7),
-      texto: `${nombreMes(c.mes)} · cerrado el ${fechaMX(c.cerradoAt)}`,
+  const opcionesCorte = [
+    { valor: '', texto: `En curso (desde ${fechaCorta(cortes.abierto.desde)})` },
+    ...cortes.cerrados.map((c) => ({
+      valor: c.id,
+      texto: `${nombrePeriodo(c.desde, c.hasta)} · cerrado el ${fechaMX(c.cerradoAt)}`,
     })),
   ];
-  const pdf = `/panel/reportes/comisiones/${mes.slice(0, 7)}/pdf`;
+  const pdf = '/panel/reportes/comisiones/pdf';
+  const pdfCorte = r.corteId ? `corte=${r.corteId}` : '';
   const aviso = typeof sp.aviso === 'string' ? AVISOS.get(sp.aviso) : undefined;
-  const conFiltro = vendedorId ? `?vendedor=${vendedorId}` : '';
+  const hrefPdf = (vendedor: string) => {
+    const q = [pdfCorte, vendedor ? `vendedor=${vendedor}` : ''].filter(Boolean).join('&');
+    return q ? `${pdf}?${q}` : pdf;
+  };
   return (
     <div className="flex flex-col gap-6">
       {aviso && (
@@ -86,7 +90,7 @@ export default async function Comisiones({
         </p>
       )}
       <FormFiltros className="flex flex-wrap items-end gap-2">
-        <Selector etiqueta="Mes" name="mes" defaultValue={mes.slice(0, 7)} opciones={opcionesMes} />
+        <Selector etiqueta="Periodo" name="corte" defaultValue={r.corteId ?? ''} opciones={opcionesCorte} />
         <SelectorVendedora vendedores={vendedores} actual={vendedorId} />
       </FormFiltros>
 
@@ -97,29 +101,33 @@ export default async function Comisiones({
           </h2>
           <p className="text-dato text-tinta-suave">
             {numPedidos} {numPedidos === 1 ? 'pedido' : 'pedidos'}
-            {r.cerrado && r.cerradoAt ? ` · cerrado el ${fechaMX(r.cerradoAt)}` : ' · en curso'}
+            {r.cerrado && r.cerradoAt ? ` · cerrado el ${fechaMX(r.cerradoAt)}` : ` · en curso hasta hoy`}
           </p>
         </div>
-        <a href={`${pdf}${conFiltro}`} download className="boton-secundario">
+        <a href={hrefPdf(vendedorId)} download className="boton-secundario">
           Descargar PDF
         </a>
       </div>
 
       {!r.cerrado && (
         <div className="flex flex-col gap-3">
-          <p className="aviso-atencion">Estimado con el % actual; se congela al cerrar.</p>
+          <p className="aviso-atencion">Estimado con el % actual; se congela al cerrar el corte.</p>
           {r.cerrable ? (
-            <FormCerrarMes
-              mes={mes}
+            <FormCerrarCorte
               vendedor={vendedorId}
-              nombre={r.nombre}
-              numPedidos={r.numPedidos}
-              totalTexto={formatoMXN(r.totalCentavos)}
+              desde={r.desde}
+              hoy={hoy}
+              lineas={r.vendedoras.flatMap((v) =>
+                v.pedidosDetalle.map((p) => ({
+                  fechaLiquidacion: p.fechaLiquidacion,
+                  montoCentavos: p.montoCentavos,
+                })),
+              )}
             />
           ) : (
             <div className="flex flex-col items-start gap-2">
               <button type="button" disabled className="boton-primario">
-                Cerrar {r.nombre}
+                Cerrar corte
               </button>
               {r.motivoNoCerrable && <p className="text-dato text-tinta-suave">{r.motivoNoCerrable}</p>}
             </div>
@@ -129,8 +137,8 @@ export default async function Comisiones({
 
       {vendedoras.length === 0 ? (
         <EstadoVacio
-          titulo="Sin comisiones en este mes."
-          detalle="Aparecen aquí los pedidos liquidados que entran en el mes."
+          titulo="Sin comisiones en este periodo."
+          detalle="Aparecen aquí los pedidos liquidados que entran en el periodo."
         />
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -153,12 +161,12 @@ export default async function Comisiones({
               </summary>
               <div className="flex flex-col gap-4 border-t border-borde px-4 py-3">
                 <p className="text-dato tabular-nums">
-                  <span className="font-medium">Cobrado en el mes:</span>{' '}
+                  <span className="font-medium">Cobrado en el periodo:</span>{' '}
                   {textoCobrado(cobrado.get(x.vendedorId) ?? COBRADO_VACIO)}
                 </p>
                 {r.cerrado && r.corteId && x.estadoPago === 'pendiente' && (
                   <FormRegistrarPagoComision
-                    mes={mes}
+                    corte={r.corteId ?? ''}
                     vendedor={vendedorId}
                     corteId={r.corteId}
                     vendedorId={x.vendedorId}
@@ -168,7 +176,7 @@ export default async function Comisiones({
                 )}
                 {x.pago && (
                   <PagoRegistrado
-                    mes={mes}
+                    corte={r.corteId ?? ''}
                     vendedor={vendedorId}
                     pagoId={x.pago.id}
                     resumen={`Pagado el ${fechaCorta(x.pago.fecha)} · ${ETIQUETA_METODO[x.pago.metodo]}${
@@ -198,7 +206,7 @@ export default async function Comisiones({
                   </ul>
                 )}
                 <a
-                  href={`${pdf}?vendedor=${x.vendedorId}`}
+                  href={hrefPdf(x.vendedorId)}
                   download
                   className="enlace inline-flex min-h-11 items-center self-start text-meta"
                 >
@@ -224,7 +232,7 @@ export default async function Comisiones({
                 <span className="flex flex-col">
                   <span className="font-semibold">{a.vendedorNombre}</span>
                   <span className="tabular-nums">
-                    <span className="font-medium">Cobrado en el mes:</span> {textoCobrado(a.cobrado)}
+                    <span className="font-medium">Cobrado en el periodo:</span> {textoCobrado(a.cobrado)}
                   </span>
                 </span>
                 <span className="text-meta text-tinta-suave">Sin comisión</span>

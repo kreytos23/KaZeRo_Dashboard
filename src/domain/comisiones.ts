@@ -1,4 +1,6 @@
-// Comisiones por mes: fechas sobre la cadena ISO (sin zona) y porcentajes exactos con BigInt.
+// Comisiones por corte de fechas (y los meses que comparten reportes): fechas sobre la cadena ISO (sin zona) y porcentajes exactos con BigInt.
+
+import { fechaCorta, parsearFechaISO } from './fechas';
 
 export type Mes = string; // 'AAAA-MM-01'
 
@@ -53,18 +55,43 @@ export function mesesRecientes(hoy: string, n: number): Mes[] {
   return meses;
 }
 
-export function mesCerrable(mes: Mes, hoy: string): boolean {
-  return finDeMes(mes) < hoy;
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** Día siguiente de una fecha de negocio 'AAAA-MM-DD'. */
+export function diaSiguiente(iso: string): string {
+  const [a, m, d] = [Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10))];
+  return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
-/** D-2: tras un cierre, lo atrasado entra en el mes siguiente (C-4); sin cierres, el más antiguo con liquidaciones. */
-export function mesAbierto(o: {
-  ultimoCerrado: Mes | null;
+/** «1 oct – 10 dic 2026»; con años distintos «28 dic 2026 – 5 ene 2027»; de un solo día «10 dic 2026». */
+export function nombrePeriodo(desde: string, hasta: string): string {
+  const dm = (f: string) => `${Number(f.slice(8, 10))} ${MESES_CORTOS[Number(f.slice(5, 7)) - 1]}`;
+  if (desde === hasta) return `${dm(hasta)} ${hasta.slice(0, 4)}`;
+  if (desde.slice(0, 4) === hasta.slice(0, 4)) return `${dm(desde)} – ${dm(hasta)} ${hasta.slice(0, 4)}`;
+  return `${dm(desde)} ${desde.slice(0, 4)} – ${dm(hasta)} ${hasta.slice(0, 4)}`;
+}
+
+/**
+ * El periodo en curso empieza el día siguiente al último corte (lo atrasado entra ahí, C-4); sin cortes, en la
+ * liquidación más antigua (o hoy si no hay). Llega hasta hoy: `desde` > `hasta` si ya se cortó hoy.
+ */
+export function periodoAbierto(o: {
+  ultimoHasta: string | null;
   liquidacionMasAntigua: string | null;
   hoy: string;
-}): Mes {
-  if (o.ultimoCerrado) return mesSiguiente(o.ultimoCerrado);
-  return mesDe(o.liquidacionMasAntigua ?? o.hoy);
+}): { desde: string; hasta: string } {
+  const desde = o.ultimoHasta ? diaSiguiente(o.ultimoHasta) : (o.liquidacionMasAntigua ?? o.hoy);
+  return { desde, hasta: o.hoy };
+}
+
+/** Mensaje de por qué no se puede cerrar el corte «hasta» esa fecha, o null si se puede (`hoy` incluido). */
+export function motivoNoCerrable(o: { desde: string; hasta: string; hoy: string }): string | null {
+  if (!parsearFechaISO(o.hasta)) return 'Elige una fecha válida.';
+  if (o.desde > o.hoy)
+    return `Ya se cortó hasta hoy; el siguiente periodo empieza el ${fechaCorta(o.desde)}.`;
+  if (o.hasta < o.desde) return `El corte no puede terminar antes del ${fechaCorta(o.desde)}.`;
+  if (o.hasta > o.hoy) return 'El corte no puede terminar en el futuro.';
+  return null;
 }
 
 /** D-6: base × % redondeado half-up, sin flotantes. */

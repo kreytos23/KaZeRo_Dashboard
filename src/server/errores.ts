@@ -105,6 +105,11 @@ const CAMPOS: Record<string, string> = {
   pago_referencia_largo: 'referencia',
   pago_comprobante_sha256_uq: 'comprobante',
   pago_anulacion_coherente: 'motivo',
+  // Cortes de comisión por fecha (0034).
+  corte_comision_contiguo: 'hasta',
+  corte_comision_futuro: 'hasta',
+  corte_comision_periodo: 'hasta',
+  corte_comision_hasta_uq: 'hasta',
 };
 
 /** CHECK de coherencia interna de pedidos y pagos: la app nunca debería violarlos (son la última barrera). */
@@ -246,6 +251,12 @@ const MENSAJES: Record<string, string> = {
   exhibidor_asociado_con_ventas: MSG_ASOCIADO_CON_VENTAS,
   exhibidor_asociado_sin_motivo: MSG_MOTIVO_ASOCIADO,
   exhibidor_asociado_cerrado: MSG_EXHIBIDOR_NO_SE_EDITA,
+  // Cortes de comisión por fecha (0034): el servicio valida antes; estos son la última barrera.
+  corte_comision_contiguo:
+    'El corte debe empezar el día siguiente al corte anterior. Recarga la página e intenta de nuevo.',
+  corte_comision_futuro: 'El corte no puede terminar en el futuro.',
+  corte_comision_periodo: 'El corte no puede terminar antes de empezar.',
+  corte_comision_hasta_uq: 'Ya existe un corte que termina ese día. Recarga la página.',
 };
 
 function mensajesPg(err: unknown): string[] {

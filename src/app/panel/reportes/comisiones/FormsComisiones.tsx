@@ -1,17 +1,20 @@
 'use client';
 
+import { useState } from 'react';
+import { formatoMXN } from '@/domain/dinero';
+import { fechaCorta } from '@/domain/fechas';
 import { CampoKey } from '@/features/pedidos/CampoKey';
 import { Campo, CampoCasilla, Selector } from '@/features/ui/Campo';
 import { EncabezadoAcciones } from '@/features/ui/MenuAcciones';
 import { FormAccion } from '@/features/ui/FormAccion';
 import { ETIQUETA_METODO } from '../../pedidos/etiquetas';
-import { accionAnularPagoComision, accionCerrarMes, accionRegistrarPagoComision } from './acciones';
+import { accionAnularPagoComision, accionCerrarCorte, accionRegistrarPagoComision } from './acciones';
 
-/** Dónde estaba la usuaria (mes y vendedora filtrada): la acción vuelve ahí con su aviso. */
-function Vista({ mes, vendedor }: { mes: string; vendedor: string }) {
+/** Dónde estaba la usuaria (corte, vacío = en curso, y vendedora filtrada): la acción vuelve ahí con su aviso. */
+function Vista({ corte, vendedor }: { corte: string; vendedor: string }) {
   return (
     <>
-      <input type="hidden" name="mes" value={mes} />
+      <input type="hidden" name="corte" value={corte} />
       <input type="hidden" name="vendedor" value={vendedor} />
     </>
   );
@@ -19,47 +22,60 @@ function Vista({ mes, vendedor }: { mes: string; vendedor: string }) {
 
 const METODOS = Object.entries(ETIQUETA_METODO).map(([valor, texto]) => ({ valor, texto }));
 
-/** Cerrar el mes en curso: congela los pedidos y montos. La casilla es obligatoria (y la acción la exige también). */
-export function FormCerrarMes({
-  mes,
+/**
+ * Cerrar el corte «hasta» una fecha: congela los pedidos y montos. La casilla es obligatoria (y la acción la exige
+ * también). El texto de confirmación cuenta, con la fecha elegida, lo que se congelaría (en vivo, en el cliente).
+ */
+export function FormCerrarCorte({
   vendedor,
-  nombre,
-  numPedidos,
-  totalTexto,
+  desde,
+  hoy,
+  lineas,
 }: {
-  mes: string;
   vendedor: string;
-  nombre: string;
-  numPedidos: number;
-  totalTexto: string;
+  desde: string;
+  hoy: string;
+  /** Pedidos por comisionar del reporte en curso (completo, sin filtro de asociado). */
+  lineas: { fechaLiquidacion: string; montoCentavos: number }[];
 }) {
+  const [hasta, setHasta] = useState(hoy);
+  const entran = lineas.filter((l) => l.fechaLiquidacion <= hasta);
+  const total = entran.reduce((s, l) => s + l.montoCentavos, 0);
   return (
-    <FormAccion
-      accion={accionCerrarMes}
-      textoBoton={`Cerrar ${nombre}`}
-      className="flex max-w-xl flex-col gap-3"
-    >
-      <Vista mes={mes} vendedor={vendedor} />
+    <FormAccion accion={accionCerrarCorte} textoBoton="Cerrar corte" className="flex max-w-xl flex-col gap-3">
+      <Vista corte="" vendedor={vendedor} />
       <CampoKey />
+      <Campo
+        etiqueta="Cerrar hasta"
+        name="hasta"
+        type="date"
+        defaultValue={hoy}
+        min={desde}
+        max={hoy}
+        required
+        alCambiarFecha={setHasta}
+      />
       <CampoCasilla name="confirmo" required>
-        Confirmo cerrar {nombre}: se{' '}
-        {numPedidos === 1 ? 'congela 1 pedido' : `congelan ${numPedidos} pedidos`} y {totalTexto} en
-        comisiones
+        {hasta
+          ? `Confirmo cerrar el corte hasta el ${fechaCorta(hasta)}: se ${
+              entran.length === 1 ? 'congela 1 pedido' : `congelan ${entran.length} pedidos`
+            } y ${formatoMXN(total)} en comisiones`
+          : 'Confirmo cerrar el corte: elige primero la fecha'}
       </CampoCasilla>
     </FormAccion>
   );
 }
 
-/** Pago de una vendedora en un mes cerrado: el monto lo calcula el sistema (se muestra, no se teclea). */
+/** Pago de una vendedora en un corte cerrado: el monto lo calcula el sistema (se muestra, no se teclea). */
 export function FormRegistrarPagoComision({
-  mes,
+  corte,
   vendedor,
   corteId,
   vendedorId,
   montoTexto,
   hoy,
 }: {
-  mes: string;
+  corte: string;
   vendedor: string;
   corteId: string;
   vendedorId: string;
@@ -72,7 +88,7 @@ export function FormRegistrarPagoComision({
       textoBoton="Registrar pago"
       className="flex max-w-xl flex-col gap-3"
     >
-      <Vista mes={mes} vendedor={vendedor} />
+      <Vista corte={corte} vendedor={vendedor} />
       <input type="hidden" name="corteId" value={corteId} />
       <input type="hidden" name="vendedorId" value={vendedorId} />
       <CampoKey />
@@ -86,12 +102,12 @@ export function FormRegistrarPagoComision({
 
 /** Pago registrado: el resumen y, en «Más acciones», Deshacer pago con motivo obligatorio. */
 export function PagoRegistrado({
-  mes,
+  corte,
   vendedor,
   pagoId,
   resumen,
 }: {
-  mes: string;
+  corte: string;
   vendedor: string;
   pagoId: string;
   resumen: string;
@@ -105,7 +121,7 @@ export function PagoRegistrado({
           peligro: true,
           contenido: (
             <FormAccion accion={accionAnularPagoComision} textoBoton="Deshacer pago">
-              <Vista mes={mes} vendedor={vendedor} />
+              <Vista corte={corte} vendedor={vendedor} />
               <input type="hidden" name="pagoId" value={pagoId} />
               <CampoKey />
               <Campo etiqueta="Motivo" name="motivo" required maxLength={200} autoComplete="off" />
