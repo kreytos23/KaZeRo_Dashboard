@@ -3,7 +3,6 @@ import { hoyMX } from '../../src/domain/fechas';
 import {
   irA,
   marcaDe,
-  mesAbiertoComisiones,
   RUTA_ESTADO,
   sembrarCliente,
   sembrarPedidoConAbonos,
@@ -16,47 +15,44 @@ test.use({ storageState: RUTA_ESTADO });
 const centavosDe = async (l: Locator) =>
   Math.round(Number((await l.innerText()).replace(/[$,\s]/g, '')) * 100);
 
-test('Comisiones muestra lo cobrado en el mes por método en la tarjeta del asociado', async ({
+test('Comisiones muestra lo cobrado en el periodo por método en la tarjeta del asociado', async ({
   page,
 }, info) => {
   const m = marcaDe(info);
   const hoy = hoyMX();
-  // El mes abierto se pregunta antes de sembrar: una liquidación dentro de ese mes no lo cambia.
-  const abierto = await mesAbiertoComisiones();
-  const dia10 = `${abierto.slice(0, 7)}-10`;
-  const dia = dia10 < hoy ? dia10 : hoy;
+  // Se siembra hoy: el periodo en curso siempre llega hasta hoy, así que lo cobrado hoy cae en él.
+  const dia = hoy;
   const asociado = `Asociado Cobro ${m}`;
   const vendedorId = await sembrarVendedora(asociado);
   const clienta = await sembrarCliente(`Clienta Cobro ${m}`);
-  // $149 liquidados en el mes: $100 en efectivo y $49 por transferencia.
+  // $149 liquidados hoy: $100 en efectivo y $49 por transferencia.
   await sembrarPedidoConAbonos(clienta, vendedorId, `CQ${m}01`, dia, [
     { fecha: dia, centavos: 10000, metodo: 'efectivo' },
     { fecha: dia, centavos: 4900, metodo: 'transferencia' },
   ]);
 
-  // Otro asociado que cobró en el mes pero con la nota todavía abierta: sin comisión.
+  // Otro asociado que cobró en el periodo pero con la nota todavía abierta: sin comisión.
   const otro = `Asociado Solo Cobro ${m}`;
   const otroId = await sembrarVendedora(otro);
   await sembrarPedidoConAbonos(clienta, otroId, `CQ${m}02`, dia, [
     { fecha: dia, centavos: 5000, metodo: 'efectivo' },
   ]);
 
-  const mes = abierto.slice(0, 7);
-  await irA(page, `/panel/reportes/comisiones?mes=${mes}&vendedor=${vendedorId}`);
+  await irA(page, `/panel/reportes/comisiones?vendedor=${vendedorId}`);
   const tarjeta = page.locator('details', { hasText: asociado });
   await expect(
-    tarjeta.getByText('Cobrado en el mes: Efectivo $100.00 · Transferencia $49.00 · Otros $0.00'),
+    tarjeta.getByText('Cobrado en el periodo: Efectivo $100.00 · Transferencia $49.00 · Otros $0.00'),
   ).toBeVisible();
   // Con el filtro, el otro asociado no aparece ni en tarjetas ni en «Cobraron sin pedidos comisionables».
   await expect(page.locator('details', { hasText: otro })).toHaveCount(0);
   await expect(page.getByRole('listitem').filter({ hasText: otro })).toHaveCount(0);
 
   // Sin filtro, el que cobró sin pedidos comisionables sale en su sección y sin tarjeta de comisión.
-  await irA(page, `/panel/reportes/comisiones?mes=${mes}`);
+  await irA(page, '/panel/reportes/comisiones');
   const soloCobro = page.getByRole('region', { name: 'Cobraron sin pedidos comisionables' });
   const fila = soloCobro.getByRole('listitem').filter({ hasText: otro });
   await expect(
-    fila.getByText('Cobrado en el mes: Efectivo $50.00 · Transferencia $0.00 · Otros $0.00'),
+    fila.getByText('Cobrado en el periodo: Efectivo $50.00 · Transferencia $0.00 · Otros $0.00'),
   ).toBeVisible();
   await expect(fila.getByText('Sin comisión')).toBeVisible();
   await expect(page.locator('details', { hasText: otro })).toHaveCount(0);

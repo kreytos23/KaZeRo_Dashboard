@@ -200,10 +200,10 @@ async function servicios() {
 }
 const dueno = <T>(fn: Parameters<typeof conDbUrl<T>>[1]) => conDbUrl(process.env.DATABASE_URL_OWNER!, fn);
 
-/** Mes de comisiones abierto ahora (`AAAA-MM-01`), preguntado a la BD: no depende de cuántos intentos van. */
-export async function mesAbiertoComisiones(): Promise<string> {
-  const { mesesComisiones } = await import('../../src/server/comisiones/lecturas');
-  return dueno(async (db) => (await mesesComisiones(db)).abierto);
+/** Periodo de comisiones en curso ahora (`desde` = día siguiente al último corte), preguntado a la BD: no depende de cuántos intentos van. */
+export async function periodoAbiertoComisiones(): Promise<{ desde: string; hasta: string }> {
+  const { cortesComisiones } = await import('../../src/server/comisiones/lecturas');
+  return dueno(async (db) => (await cortesComisiones(db)).abierto);
 }
 
 export async function sembrarVendedor(nombre: string): Promise<string> {
