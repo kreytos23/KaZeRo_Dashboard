@@ -35,7 +35,8 @@ export interface DatosCambioAsociado {
 }
 
 /**
- * Corrige el asociado de una nota abierta o liquidada. Orden de bloqueo (D-10): cliente → pedido → exhibidores →
+ * Corrige el asociado de una nota abierta o liquidada. Orden de bloqueo (D-10): candado del cierre de comisiones →
+ * cliente → pedido → exhibidores →
  * piezas (solo si está abierta; una liquidada ya vendió las suyas). No se mueve si la nota ya está en un corte de
  * comisiones cerrado (el trigger 0035 es la última barrera) ni si tiene pagos de su asociado o de su exhibidor.
  */
@@ -56,6 +57,10 @@ export async function cambiarAsociadoPedido(
         { key: d.key, adminId: d.adminId, operacion: 'cambiarAsociadoPedido', payload: v },
         async () => {
           await fijarContextoAuditoria(tx, { adminId: d.adminId, motivo: v.motivo });
+          // El candado del cierre de comisiones va ANTES del pedido, en el mismo orden que cerrarCorteComisiones
+          // (candado → FOR UPDATE de los pedidos elegibles); si no, un cierre simultáneo se traba con este cambio.
+          // El trigger 0035 lo vuelve a pedir (reentrante en la transacción).
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kz_cierre_comisiones'))`);
           const p = await bloquearPedido(tx, v.pedidoId);
           if (p.estado === 'cancelado')
             throw new ErrorNegocio('pedido_cancelado', 'Un pedido cancelado no cambia de asociado.');
