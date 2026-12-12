@@ -136,6 +136,15 @@ describe('PDF', () => {
       ['v1', { efectivoCentavos: 50000, transferenciaCentavos: 2550, otrosCentavos: 0 }],
     ]);
     expect(cabecera(await pdfComisiones(r, cobrado))).toBe('%PDF-');
+    // Desglose por pedido: sin «Otros» (tabla de 7 columnas) y con «Otros» (8 columnas).
+    const sinOtros = new Map([
+      ['p1', { efectivoCentavos: 90000, transferenciaCentavos: 10000, otrosCentavos: 0 }],
+    ]);
+    const conOtros = new Map([
+      ['p1', { efectivoCentavos: 90000, transferenciaCentavos: 9000, otrosCentavos: 1000 }],
+    ]);
+    expect(cabecera(await pdfComisiones(r, cobrado, [], sinOtros))).toBe('%PDF-');
+    expect(cabecera(await pdfComisiones(r, cobrado, [], conOtros))).toBe('%PDF-');
     expect(cabecera(await pdfComisiones({ ...r, cerrado: false, vendedoras: [] }))).toBe('%PDF-');
     // Asociados que cobraron sin pedidos comisionables: van aparte, también con el reporte vacío.
     const soloCobro = [
