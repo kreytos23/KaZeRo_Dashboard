@@ -33,3 +33,7 @@ export const MSG_CANCELAR_CON_COMISION =
 // R-32/P-1 y E-4: un pago de la vendedora o de su exhibidor solo vive en pedidos de esa vendedora.
 export const MSG_VENDEDOR_CON_PAGOS =
   'Este pedido tiene pagos de su asociado o de su exhibidor. Deshazlos para cambiar el asociado.';
+
+// 0035: la línea de comisión ya cerrada es del asociado de entonces; moverla dejaría el corte ajeno.
+export const MSG_VENDEDOR_COMISIONADO =
+  'Este pedido ya está en un corte de comisiones cerrado; su comisión ya no se puede mover.';

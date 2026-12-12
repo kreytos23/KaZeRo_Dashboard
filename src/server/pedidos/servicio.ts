@@ -1,10 +1,9 @@
-import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
 import {
   aplicacionPago,
   cliente,
   devolucion,
-  exhibidor,
   pago,
   pedido,
   pedidoItem,
@@ -31,11 +30,7 @@ import { fijarContextoAuditoria } from '@/server/auditoria/servicio';
 import { tieneComisionCerrada } from '@/server/comisiones/lecturas';
 import { ErrorNegocio, conErroresDeNegocio, conflictoVersion } from '@/server/errores';
 import { MSG_FECHA_FUTURA } from '@/server/exhibidores/mensajes';
-import {
-  MSG_CANCELAR_CON_COMISION,
-  MSG_CANCELAR_CON_DEVOLUCIONES,
-  MSG_VENDEDOR_CON_PAGOS,
-} from '@/server/pagos/mensajes';
+import { MSG_CANCELAR_CON_COMISION, MSG_CANCELAR_CON_DEVOLUCIONES } from '@/server/pagos/mensajes';
 import { conIdempotencia } from '@/server/idempotencia';
 import { exigirCustodiaDe } from '@/server/piezas/custodia';
 import { retirarEnTx, validarNotaRetiro, type Titular } from '@/server/saldo-favor/servicio';
@@ -47,6 +42,7 @@ import {
   bloquearPiezasDelPedido,
   bloquearPiezasParaApartar,
   exigirDisponibles,
+  exigirSinPagosDeOtroAsociado,
   liberarPiezas,
   liquidarSiSaldoCero,
   pagadoCentavos,
@@ -496,21 +492,7 @@ export async function editarPedido(
           const fecha = v.fecha ?? p.fecha;
           if (v.vendedorId !== p.vendedorId) {
             await exigirVendedorActivo(tx, v.vendedorId);
-            const [ligado] = await tx
-              .select({ id: aplicacionPago.id })
-              .from(aplicacionPago)
-              .innerJoin(pago, eq(pago.id, aplicacionPago.pagoId))
-              .leftJoin(exhibidor, eq(exhibidor.id, pago.exhibidorId))
-              .where(
-                and(
-                  eq(aplicacionPago.pedidoId, p.id),
-                  isNull(aplicacionPago.anuladaAt),
-                  or(ne(pago.pagadorVendedorId, v.vendedorId), ne(exhibidor.vendedorId, v.vendedorId)),
-                ),
-              )
-              .limit(1);
-            if (ligado)
-              throw new ErrorNegocio('pedido_vendedor_con_pagos', MSG_VENDEDOR_CON_PAGOS, 'vendedorId');
+            await exigirSinPagosDeOtroAsociado(tx, p.id, v.vendedorId);
           }
           const items = await tx
             .select({
