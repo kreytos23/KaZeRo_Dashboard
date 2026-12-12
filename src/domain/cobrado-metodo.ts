@@ -95,3 +95,35 @@ export function cobradoPorNota(
   }
   return m;
 }
+
+/** Un pedido comisionable: lo que vale la nota y lo que deja de comisión. */
+export interface PedidoComisionable {
+  pedidoId: string;
+  baseCentavos: number;
+  montoCentavos: number;
+}
+
+/** Fila de totales de un conjunto de pedidos comisionables, con lo cobrado de cada nota por método. */
+export interface TotalesComision extends CobradoPorMetodo {
+  baseCentavos: number;
+  comisionCentavos: number;
+  /** «Otros» solo se muestra si algún pedido lo tiene (como `hayOtros` de la hoja del exhibidor). */
+  hayOtros: boolean;
+}
+
+/** Una nota sin aplicaciones en el mapa cuenta en ceros. Vale para un asociado o para el total general. */
+export function totalesComision(
+  pedidos: readonly PedidoComisionable[],
+  porNota: ReadonlyMap<string, CobradoPorMetodo>,
+): TotalesComision {
+  const t = { ...COBRADO_VACIO, baseCentavos: 0, comisionCentavos: 0 };
+  for (const p of pedidos) {
+    const c = porNota.get(p.pedidoId) ?? COBRADO_VACIO;
+    t.baseCentavos += p.baseCentavos;
+    t.comisionCentavos += p.montoCentavos;
+    t.efectivoCentavos += c.efectivoCentavos;
+    t.transferenciaCentavos += c.transferenciaCentavos;
+    t.otrosCentavos += c.otrosCentavos;
+  }
+  return { ...t, hayOtros: pedidos.some((p) => (porNota.get(p.pedidoId)?.otrosCentavos ?? 0) > 0) };
+}
