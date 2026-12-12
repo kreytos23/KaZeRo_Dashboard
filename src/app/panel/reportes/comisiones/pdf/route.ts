@@ -4,7 +4,7 @@ import { uuidOpcional } from '@/server/acciones';
 import { sesionDeApi } from '@/server/auth/sesion-actual';
 import { reporteComisiones } from '@/server/comisiones/lecturas';
 import { ErrorNegocio } from '@/server/errores';
-import { cobradoConNombreEnPeriodo } from '@/server/reportes/cobrado-metodo';
+import { cobradoConNombreEnPeriodo, cobradoPorNotas } from '@/server/reportes/cobrado-metodo';
 import { pdfComisiones } from '@/server/pdf/generar';
 import { nombreArchivoComisiones } from '@/server/pdf/nombres';
 import { respuestaPdf } from '@/server/pdf/respuesta';
@@ -25,14 +25,18 @@ export async function GET(req: Request) {
     return Response.json({ error: 'corte_invalido' }, { status: 400, headers: SIN_CACHE });
   try {
     const filtro = vendedorId ?? undefined;
-    const [r, lista] = await conDbLectura(async (db) => {
+    const [r, lista, cobradoNotas] = await conDbLectura(async (db) => {
       const r = await reporteComisiones(db, corteId, { vendedorId: filtro });
       const lista = await cobradoConNombreEnPeriodo(db, {
         desde: r.desde,
         hasta: r.hasta,
         vendedorId: filtro,
       });
-      return [r, lista] as const;
+      const cobradoNotas = await cobradoPorNotas(
+        db,
+        r.vendedoras.flatMap((v) => v.pedidosDetalle.map((p) => p.pedidoId)),
+      );
+      return [r, lista, cobradoNotas] as const;
     });
     const cobrado = new Map(lista.map((a) => [a.vendedorId, a.cobrado]));
     // Cobraron sin pedidos comisionables: van aparte, sin comisión (la consulta ya respeta el filtro).
@@ -43,7 +47,7 @@ export async function GET(req: Request) {
     const nombre = vendedorId
       ? (r.vendedoras[0]?.vendedorNombre ?? soloCobro[0]?.vendedorNombre ?? null)
       : null;
-    const bytes = await pdfComisiones(r, cobrado, soloCobro);
+    const bytes = await pdfComisiones(r, cobrado, soloCobro, cobradoNotas);
     return respuestaPdf(bytes, nombreArchivoComisiones(r.desde, r.hasta, nombre));
   } catch (e) {
     if (e instanceof ErrorNegocio && e.codigo === 'no_encontrado')

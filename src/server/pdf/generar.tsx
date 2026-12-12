@@ -21,10 +21,13 @@ export async function pdfComisiones(
   r: ReporteComisiones,
   cobrado: ReadonlyMap<string, CobradoPorMetodo> = new Map(),
   soloCobro: readonly AsociadoCobro[] = [],
+  cobradoNotas: ReadonlyMap<string, CobradoPorMetodo> = new Map(),
 ): Promise<Uint8Array> {
   const logo = await logoPng();
   return new Uint8Array(
-    await renderToBuffer(<ComisionesPdf r={r} cobrado={cobrado} soloCobro={soloCobro} logo={logo} />),
+    await renderToBuffer(
+      <ComisionesPdf r={r} cobrado={cobrado} soloCobro={soloCobro} cobradoNotas={cobradoNotas} logo={logo} />,
+    ),
   );
 }
 
