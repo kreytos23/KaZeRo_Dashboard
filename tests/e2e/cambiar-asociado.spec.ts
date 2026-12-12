@@ -26,7 +26,7 @@ test('en un pedido liquidado, «Cambiar asociado» pide confirmación y muestra 
   const vendedorId = await sembrarVendedora(actual);
   await sembrarVendedora(nueva);
   const clienta = await sembrarCliente(`Clienta Asociado ${m}`);
-  const { folio } = await sembrarPedidoConAbonos(clienta, vendedorId, `CA${m}01`, hoy, [
+  const { folio } = await sembrarPedidoConAbonos(clienta, vendedorId, `ZS${m}01`, hoy, [
     { fecha: hoy, centavos: 14900, metodo: 'efectivo' },
   ]);
 
