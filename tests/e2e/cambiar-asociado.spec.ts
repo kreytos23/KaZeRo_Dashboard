@@ -44,8 +44,8 @@ test('en un pedido liquidado, «Cambiar asociado» pide confirmación y muestra 
   await dialogo.getByRole('button', { name: 'Cambiar asociado' }).click();
 
   await expect(estadoCon(page, 'Asociado cambiado.')).toBeVisible();
-  await expect(asociado).toContainText(nueva);
-  await expect(asociado).not.toContainText(actual);
+  // El <dd> también trae las opciones del selector (ahí sigue el anterior): el nombre mostrado va primero.
+  await expect(asociado).toHaveText(new RegExp(`^${nueva}Cambiar asociado`));
   await expect(page.getByRole('region', { name: 'Historial de cambios' })).toContainText(
     'Era de otra asociada',
   );

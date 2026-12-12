@@ -111,7 +111,14 @@ describe('comision_linea (0019: comision_linea_validar)', () => {
     const p = await nuevoPedido();
     const otro = await nuevoPedido();
     await linea(corte, p);
-    const mover = (id: string) => () => q(sql`UPDATE pedido SET vendedor_id = ${b.olgaId} WHERE id = ${id}`);
+    // Con contexto de auditoría (pedido_auditoria exige admin al cambiar vendedor_id).
+    const mover = (id: string) => () =>
+      app((db) =>
+        db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT set_config('kazero.admin_id', ${adminId}, true)`);
+          await tx.execute(sql`UPDATE pedido SET vendedor_id = ${b.olgaId} WHERE id = ${id}`);
+        }),
+      );
     expect(await resultado(mover(p))).toBe('pedido_vendedor_comisionado');
     expect(await resultado(mover(otro))).toBe('ok');
   });
