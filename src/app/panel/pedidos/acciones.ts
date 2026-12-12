@@ -24,6 +24,7 @@ import { registrarPagoAgrupado } from '@/server/pagos/agrupado';
 import { agregarComprobante, type Comprobante } from '@/server/pagos/comprobante';
 import { registrarPagoDePedido, type MetodoPago } from '@/server/pagos/servicio';
 import { subirComprobante } from '@/server/pagos/subida';
+import { cambiarAsociadoPedido } from '@/server/pedidos/cambiar-asociado';
 import { devolverPiezaDefectuosa } from '@/server/pedidos/devolucion';
 import { actualizarNotasPedido, cancelarPedido, crearPedido, editarPedido } from '@/server/pedidos/servicio';
 import { revalidarPedido, revalidarPedidos } from './revalidar';
@@ -227,6 +228,26 @@ export async function accionEditarPedido(_: EstadoAccion, fd: FormData): Promise
     );
     revalidarPedido(folio);
     redirect(`/panel/pedidos/${folio}?editado=1`);
+  });
+}
+
+/** Corrige el asociado de una nota abierta o liquidada (con motivo, que queda en la bitácora). */
+export async function accionCambiarAsociadoPedido(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { adminId } = await requerirSesion();
+  return ejecutarAccion(async () => {
+    const folio = folioDe(fd);
+    await conDb((db) =>
+      cambiarAsociadoPedido(db, {
+        key: uuidDe(fd, 'key'),
+        adminId,
+        pedidoId: uuidDe(fd, 'pedidoId'),
+        version: versionDe(fd),
+        vendedorId: uuidDe(fd, 'vendedorId'),
+        motivo: texto(fd, 'motivo').slice(0, 400),
+      }),
+    );
+    revalidarPedido(folio);
+    return 'Asociado cambiado.';
   });
 }
 
