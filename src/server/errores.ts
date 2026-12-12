@@ -30,6 +30,7 @@ import {
   MSG_PAGO_ANULADO,
   MSG_REFERENCIA_LARGA,
   MSG_VENDEDOR_CON_PAGOS,
+  MSG_VENDEDOR_COMISIONADO,
 } from '@/server/pagos/mensajes';
 
 export class ErrorNegocio extends Error {
@@ -240,6 +241,7 @@ const MENSAJES: Record<string, string> = {
   pedido_cancelado_con_devoluciones: MSG_CANCELAR_CON_DEVOLUCIONES,
   pedido_cancelado_con_comision: MSG_CANCELAR_CON_COMISION,
   pedido_vendedor_con_pagos: MSG_VENDEDOR_CON_PAGOS,
+  pedido_vendedor_comisionado: MSG_VENDEDOR_COMISIONADO,
   pedido_mostrador_sin_tarjeta: 'Las notas de venta de mostrador no cuentan en tarjeta.',
   cliente_compras_previas_rango: MSG_PREVIAS_RANGO,
   cliente_mostrador_sin_previas: MSG_MOSTRADOR_SIN_PREVIAS,

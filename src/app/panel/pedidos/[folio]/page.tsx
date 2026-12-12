@@ -20,7 +20,9 @@ import { tieneComisionCerrada } from '@/server/comisiones/lecturas';
 import { exhibidorCobradorDelPedido } from '@/server/exhibidores/lecturas-dinero';
 import { obtenerPedidoPorFolio } from '@/server/pedidos/lecturas';
 import { saldoFavorDe } from '@/server/saldo-favor/servicio';
+import { listarVendedores } from '@/server/vendedores/servicio';
 import { ETIQUETA_METODO_REGISTRADO, fechaCorta } from '../etiquetas';
+import { FormCambiarAsociado } from './FormCambiarAsociado';
 import { FormDevolver } from './FormDevolver';
 import { FormNotas } from './FormNotas';
 import { FormCancelarPedido, FormRegistrarPago } from './FormsPedido';
@@ -48,16 +50,18 @@ export default async function FichaPedido({
   const resultado = await conDbLectura(async (db) => {
     const p = await obtenerPedidoPorFolio(db, folio);
     if (!p) return null;
-    const [historial, saldoFavor, exhibidor, conComision] = await Promise.all([
+    const modificable = p.estado !== 'cancelado';
+    const [historial, saldoFavor, exhibidor, conComision, vendedores] = await Promise.all([
       historialDeCambios(db, 'pedido', p.id),
       saldoFavorDe(db, { clienteId: p.clienteId }),
       p.estado === 'abierto' ? exhibidorCobradorDelPedido(db, p.id, p.vendedorId) : null,
-      p.estado === 'abierto' ? tieneComisionCerrada(db, p.id) : false,
+      modificable ? tieneComisionCerrada(db, p.id) : false,
+      modificable ? listarVendedores(db, { soloActivos: true }) : [],
     ]);
-    return { p, historial, saldoFavor, exhibidor, conComision };
+    return { p, historial, saldoFavor, exhibidor, conComision, vendedores };
   });
   if (!resultado) notFound();
-  const { p, historial, saldoFavor, exhibidor, conComision } = resultado;
+  const { p, historial, saldoFavor, exhibidor, conComision, vendedores } = resultado;
   const vigentes = p.items.filter((i) => i.vigente);
   // Una línea devuelta (Plan 3.1) deja de ser vigente pero sigue en el subtotal: no es una pieza «quitada».
   const devueltas = p.items.filter((i) => !i.vigente && i.devolucionId);
@@ -149,7 +153,21 @@ export default async function FichaPedido({
               </Link>
             </dd>
             <dt className="font-medium">Asociado</dt>
-            <dd>{p.vendedorNombre}</dd>
+            <dd className="min-w-0">
+              {p.vendedorNombre}
+              {p.estado !== 'cancelado' && (
+                <FormCambiarAsociado
+                  pedidoId={p.id}
+                  folio={p.folio}
+                  version={p.version}
+                  asociadoActual={p.vendedorNombre}
+                  asociados={vendedores
+                    .filter((v) => v.id !== p.vendedorId)
+                    .map((v) => ({ id: v.id, nombre: v.nombre }))}
+                  comisionado={conComision}
+                />
+              )}
+            </dd>
             <dt className="font-medium">Fecha</dt>
             <dd>{fechaCorta(p.fecha)}</dd>
             <dt className="font-medium">Tarjeta</dt>

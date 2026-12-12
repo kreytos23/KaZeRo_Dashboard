@@ -105,6 +105,23 @@ describe('comision_linea (0019: comision_linea_validar)', () => {
     const p = await nuevoPedido();
     expect(await resultado(() => linea(corte, p, { monto: '149.01' }))).toBe('comision_linea_monto');
   });
+
+  it('0035: el asociado de un pedido con línea de comisión no se cambia (ni por SQL directo); sin línea sí', async () => {
+    const corte = await nuevoCorte();
+    const p = await nuevoPedido();
+    const otro = await nuevoPedido();
+    await linea(corte, p);
+    // Con contexto de auditoría (pedido_auditoria exige admin al cambiar vendedor_id).
+    const mover = (id: string) => () =>
+      app((db) =>
+        db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT set_config('kazero.admin_id', ${adminId}, true)`);
+          await tx.execute(sql`UPDATE pedido SET vendedor_id = ${b.olgaId} WHERE id = ${id}`);
+        }),
+      );
+    expect(await resultado(mover(p))).toBe('pedido_vendedor_comisionado');
+    expect(await resultado(mover(otro))).toBe('ok');
+  });
 });
 
 describe('corte_comision (0034: periodo por fechas)', () => {

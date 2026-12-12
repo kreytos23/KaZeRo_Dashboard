@@ -1,11 +1,21 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Ejecutor } from '@/db/pool';
-import { aplicacionPago, cliente, exhibidor, movimientoPieza, pedido, pedidoItem, pieza } from '@/db/schema';
+import {
+  aplicacionPago,
+  cliente,
+  exhibidor,
+  movimientoPieza,
+  pago,
+  pedido,
+  pedidoItem,
+  pieza,
+} from '@/db/schema';
 import { normalizarCodigo } from '@/domain/codigos';
 import { numericACentavos } from '@/domain/dinero';
 import { MAX_PIEZAS_PEDIDO, formatoFolio } from '@/domain/pedidos';
 import { ErrorNegocio } from '@/server/errores';
 import { MSG_EXHIBIDOR_CERRADO } from '@/server/exhibidores/mensajes';
+import { MSG_VENDEDOR_CON_PAGOS } from '@/server/pagos/mensajes';
 import type { EstadoPieza } from '@/server/piezas/servicio';
 
 export type EstadoPedido = (typeof pedido.$inferSelect)['estado'];
@@ -425,4 +435,29 @@ export async function liquidarSiSaldoCero(
     .set({ estado: 'liquidado', liquidadoAt: sql`now()`, version: sql`${pedido.version} + 1` })
     .where(eq(pedido.id, pedidoId));
   return 'liquidado';
+}
+
+/**
+ * R-32/P-1 y E-4: un pago del asociado o de su exhibidor solo vive en pedidos de ese asociado. Rechaza pasar el
+ * pedido a `vendedorId` si alguna aplicación vigente la pagó otro asociado o la cobró un exhibidor de otro.
+ */
+export async function exigirSinPagosDeOtroAsociado(
+  tx: Ejecutor,
+  pedidoId: string,
+  vendedorId: string,
+): Promise<void> {
+  const [ligado] = await tx
+    .select({ id: aplicacionPago.id })
+    .from(aplicacionPago)
+    .innerJoin(pago, eq(pago.id, aplicacionPago.pagoId))
+    .leftJoin(exhibidor, eq(exhibidor.id, pago.exhibidorId))
+    .where(
+      and(
+        eq(aplicacionPago.pedidoId, pedidoId),
+        isNull(aplicacionPago.anuladaAt),
+        or(ne(pago.pagadorVendedorId, vendedorId), ne(exhibidor.vendedorId, vendedorId)),
+      ),
+    )
+    .limit(1);
+  if (ligado) throw new ErrorNegocio('pedido_vendedor_con_pagos', MSG_VENDEDOR_CON_PAGOS, 'vendedorId');
 }

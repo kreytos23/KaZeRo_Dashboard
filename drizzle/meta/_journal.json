@@ -246,6 +246,13 @@
       "when": 1797017864534,
       "tag": "0034_corte_comision_periodo",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797048178153,
+      "tag": "0035_pedido_vendedor_comisionado",
+      "breakpoints": true
     }
   ]
 }
