@@ -108,6 +108,13 @@ test.describe('reportes', () => {
     const card = tarjeta(page, vendedora);
     await expect(card).toContainText('$14.90');
     await expect(card).toContainText('Estimado');
+    // Desglose por método: el abono sembrado es por transferencia, así que la fila de Totales de la tarjeta y la
+    // línea general muestran el desglose (efectivo + transferencia = total del pedido).
+    await expect(card.getByText('Totales', { exact: true })).toBeVisible();
+    await expect(card).toContainText('Transferencia $149.00');
+    await expect(card).toContainText('Efectivo');
+    await expect(card).toContainText('Transferencia');
+    await expect(page.getByText(/Total pedidos \$[\d,.]+ · Efectivo/)).toBeVisible();
 
     await fijarFecha(page, 'Cerrar hasta', hasta);
     await page

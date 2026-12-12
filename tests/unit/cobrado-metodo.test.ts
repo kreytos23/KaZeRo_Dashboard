@@ -8,6 +8,7 @@ import {
   cobradoPorNota,
   COBRADO_VACIO,
   totalCobrado,
+  totalesComision,
 } from '@/domain/cobrado-metodo';
 
 describe('agruparPorMetodo', () => {
@@ -117,5 +118,56 @@ describe('cobradoPorNota', () => {
     expect(m.get('a')).toEqual({ efectivoCentavos: 5000, transferenciaCentavos: 2000, otrosCentavos: 0 });
     expect(m.get('b')).toEqual({ efectivoCentavos: 0, transferenciaCentavos: 0, otrosCentavos: 3100 });
     expect(m.get('c')).toBeUndefined();
+  });
+});
+
+describe('totalesComision', () => {
+  const ped = (pedidoId: string, base: number, monto: number) => ({
+    pedidoId,
+    baseCentavos: base,
+    montoCentavos: monto,
+  });
+
+  it('sin pedidos, todo en cero y sin «Otros»', () => {
+    expect(totalesComision([], new Map())).toEqual({
+      baseCentavos: 0,
+      comisionCentavos: 0,
+      efectivoCentavos: 0,
+      transferenciaCentavos: 0,
+      otrosCentavos: 0,
+      hayOtros: false,
+    });
+  });
+
+  it('suma base, comisión y lo cobrado de varias notas; «Otros» oculto si todos son 0', () => {
+    const m = new Map([
+      ['a', { efectivoCentavos: 10000, transferenciaCentavos: 0, otrosCentavos: 0 }],
+      ['b', { efectivoCentavos: 500, transferenciaCentavos: 4500, otrosCentavos: 0 }],
+    ]);
+    expect(totalesComision([ped('a', 10000, 1000), ped('b', 5000, 500)], m)).toEqual({
+      baseCentavos: 15000,
+      comisionCentavos: 1500,
+      efectivoCentavos: 10500,
+      transferenciaCentavos: 4500,
+      otrosCentavos: 0,
+      hayOtros: false,
+    });
+  });
+
+  it('«Otros» visible si algún pedido lo tiene', () => {
+    const m = new Map([['b', { efectivoCentavos: 0, transferenciaCentavos: 0, otrosCentavos: 700 }]]);
+    const t = totalesComision([ped('a', 100, 10), ped('b', 700, 70)], m);
+    expect(t.hayOtros).toBe(true);
+    expect(t.otrosCentavos).toBe(700);
+  });
+
+  it('un pedido sin aplicaciones en el mapa cuenta en ceros pero sí suma base y comisión', () => {
+    const t = totalesComision([ped('x', 2500, 250)], new Map());
+    expect(t).toMatchObject({
+      baseCentavos: 2500,
+      comisionCentavos: 250,
+      efectivoCentavos: 0,
+      hayOtros: false,
+    });
   });
 });
